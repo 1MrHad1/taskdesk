@@ -46,6 +46,12 @@ if [ "$mode" = pty ]; then
 fi
 if [ "$mode" = codex ]; then
   case "$*" in *"login status") echo "Logged in using ChatGPT"; exit 0;; esac
+  # A Codex turn that works until the test lets it go (hang-codex): each start is counted.
+  if [ -e "$L/hang-codex" ]; then
+    echo "$unit" >> "$L/codex-starts"
+    while [ ! -e "$L/release-codex" ]; do sleep 0.05; done
+    exit 1
+  fi
 fi
 printf '%s\\n' "$user" "$mode" "$unit" "$@" > "$L/$unit.args"
 n=0
@@ -223,6 +229,36 @@ test('a shared server: OpenRouter and Codex run as the owner with their own key 
   }
 });
 
+test('a reply while a Codex turn works waits for the next turn: no second session next to the running one', { timeout: 30_000 }, async () => {
+  fs.writeFileSync(path.join(data, 'providers.json'), JSON.stringify([{ id: 'codex-busy', kind: 'codex', name: 'OpenAI Codex', key: 'OPENAI_API_KEY', models: [''] }]));
+  const { writeProviderKey } = await import('./tokenstore.ts');
+  const before = process.env.TASKDESK_SECRETS_DIR;
+  process.env.TASKDESK_SECRETS_DIR = path.join(dir, 'secrets');
+  writeProviderKey('sam', 'OPENAI_API_KEY', 'oa-sam-secret');
+  process.env.TASKDESK_CODEX_SYSTEM_CHECK = process.execPath;
+  fs.writeFileSync(path.join(log, 'hang-codex'), '');
+  const starts = () => (fs.existsSync(path.join(log, 'codex-starts')) ? fs.readFileSync(path.join(log, 'codex-starts'), 'utf8').trim().split('\n') : []);
+  try {
+    const cx = store.createTask({ prompt: 'p', cwd: work, model: '', provider: 'codex-busy', owner: 'sam', createdBy: { kind: 'person', person: 'sam' } });
+    const first = send(cx.id, 'first', 'continue');
+    for (let i = 0; i < 200 && !starts().length; i++) await new Promise((r) => setTimeout(r, 25));
+    assert.equal(starts().length, 1, 'the first turn runs');
+    await send(cx.id, 'second, while it works', 'continue', 'person', undefined, { person: 'sam' });
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(starts().length, 1, 'no second turn while the first one works');
+    assert.ok(!fs.existsSync(path.join(log, 'stop')) || !fs.readFileSync(path.join(log, 'stop'), 'utf8').includes(unitForTask(cx.id)), 'the running turn was not stopped');
+    fs.writeFileSync(path.join(log, 'release-codex'), '');
+    await first;
+  } finally {
+    fs.writeFileSync(path.join(log, 'release-codex'), '');
+    for (const f of ['hang-codex', 'codex-starts']) fs.rmSync(path.join(log, f), { force: true });
+    fs.rmSync(path.join(data, 'providers.json'), { force: true });
+    delete process.env.TASKDESK_CODEX_SYSTEM_CHECK;
+    if (before === undefined) delete process.env.TASKDESK_SECRETS_DIR;
+    else process.env.TASKDESK_SECRETS_DIR = before;
+  }
+});
+
 test('stop on a task that is not running does nothing', () => {
   stop('nope');
   assert.ok(!fs.existsSync(path.join(log, 'stop')));
@@ -281,15 +317,20 @@ test('an agent starts no task itself: propose_split puts a card in the owner\'s 
 test('old sessions of the service user start fresh as the owner; uploads are copied to the owner', async () => {
   fs.mkdirSync(path.join(dir, '.claude', 'projects', '-old'), { recursive: true });
   fs.writeFileSync(path.join(dir, '.claude', 'projects', '-old', 'old-session.jsonl'), '{}\n');
-  const up = path.join(data, 'uploads', '2026-11-19');
+  const up = path.join(data, 'uploads', 'people', 'sam', '2026-11-19');
   fs.mkdirSync(up, { recursive: true });
   fs.writeFileSync(path.join(up, 'note.txt'), 'secret note');
+  // Another person's upload named in the message is not copied: only the owner's and the writer's own files go.
+  const other = path.join(data, 'uploads', 'people', 'kim', '2026-11-19');
+  fs.mkdirSync(other, { recursive: true });
+  fs.writeFileSync(path.join(other, 'theirs.txt'), 'not yours');
   const task = ownTask('sam');
   store.updateTask(task.id, { sessionId: 'old-session' });
-  await send(task.id, `look at ${path.join(up, 'note.txt')} please`, 'continue');
+  await send(task.id, `look at ${path.join(up, 'note.txt')} and ${path.join(other, 'theirs.txt')} please`, 'continue');
   const argv = fs.readFileSync(path.join(log, `${unitForTask(task.id)}.args`), 'utf8');
   assert.ok(!argv.includes('old-session'), 'no --resume of a session the owner cannot read');
   assert.equal(fs.readFileSync(path.join(log, 'td-sam', 'tmp', 'taskdesk-uploads', '2026-11-19-note.txt'), 'utf8'), 'secret note');
+  assert.ok(!fs.existsSync(path.join(log, 'td-sam', 'tmp', 'taskdesk-uploads', '2026-11-19-theirs.txt')), "another person's upload is not copied");
 });
 
 test('back on Claude from another provider: a new session with a handover, never --resume of that provider\'s session', async () => {
@@ -472,7 +513,7 @@ test('an incognito task runs in its box: no Taskdesk prompt, tools or name; Task
   await send(normal.id, 'hello', 'continue', 'person', undefined, { person: 'sam' });
   assert.match(fs.readFileSync(path.join(log, `${unitForTask(normal.id)}.args`), 'utf8'), /--setting-sources=user,project,local/);
 
-  const up = path.join(data, 'uploads', 'u1');
+  const up = path.join(data, 'uploads', 'people', 'sam', 'u1');
   fs.mkdirSync(up, { recursive: true });
   fs.writeFileSync(path.join(up, 'note.txt'), 'file text');
   const task = store.createTask({ prompt: 'p', cwd: work, model: 'opus', owner: 'sam', createdBy: { kind: 'person', person: 'sam' }, incognito: true });
@@ -587,5 +628,45 @@ test('all Claude accounts already limited before a turn starts: falls back to a 
     if (beforeSecrets === undefined) delete process.env.TASKDESK_SECRETS_DIR;
     else process.env.TASKDESK_SECRETS_DIR = beforeSecrets;
     accounts.accountWorked('test');
+  }
+});
+
+test('uploads are copied to the owner for Codex and Antigravity turns too', async () => {
+  fs.writeFileSync(path.join(data, 'providers.json'), JSON.stringify([
+    { id: 'codex-up', kind: 'codex', name: 'OpenAI Codex', key: 'OPENAI_API_KEY', models: [''] },
+    { id: 'agy-up', kind: 'antigravity', name: 'Google Antigravity', models: ['gemini-4-neon'] },
+  ]));
+  const { writeProviderKey } = await import('./tokenstore.ts');
+  const beforeSecrets = process.env.TASKDESK_SECRETS_DIR;
+  process.env.TASKDESK_SECRETS_DIR = path.join(dir, 'secrets');
+  writeProviderKey('sam', 'OPENAI_API_KEY', 'oa-sam-secret');
+  process.env.TASKDESK_CODEX_SYSTEM_CHECK = process.execPath;
+  const up = path.join(data, 'uploads', 'people', 'sam', '2026-12-11');
+  fs.mkdirSync(up, { recursive: true });
+  const cxFile = path.join(up, 'cx1-shot 1.png');
+  const agyFile = path.join(up, 'agy1-shot 2.png');
+  fs.writeFileSync(cxFile, 'codex-img');
+  fs.writeFileSync(agyFile, 'agy-img');
+  const readStdin = path.join(log, 'read-stdin');
+  fs.writeFileSync(readStdin, '');
+  try {
+    const cx = store.createTask({ prompt: 'p', cwd: work, model: '', provider: 'codex-up', owner: 'sam', createdBy: { kind: 'person', person: 'sam' } });
+    await send(cx.id, `see ${cxFile} (image #1)`, 'continue');
+    const cxCopied = path.join(log, 'td-sam', 'tmp', 'taskdesk-uploads', '2026-12-11-cx1-shot_1.png');
+    assert.equal(fs.readFileSync(cxCopied, 'utf8'), 'codex-img');
+    const cxStdin = fs.readFileSync(path.join(log, `${unitForTask(cx.id)}.stdin`), 'utf8');
+    assert.ok(cxStdin.includes(cxCopied), 'Codex receives the copied upload path');
+    assert.ok(!cxStdin.includes(cxFile), 'Codex does not receive the unreadable service upload path');
+
+    const agy = store.createTask({ prompt: 'p', cwd: work, model: 'gemini-4-neon', provider: 'agy-up', owner: 'sam', createdBy: { kind: 'person', person: 'sam' } });
+    await send(agy.id, `see ${agyFile} (image #1)`, 'continue');
+    const agyCopied = path.join(log, 'td-sam', 'tmp', 'taskdesk-uploads', '2026-12-11-agy1-shot_2.png');
+    assert.equal(fs.readFileSync(agyCopied, 'utf8'), 'agy-img');
+  } finally {
+    fs.rmSync(readStdin, { force: true });
+    fs.rmSync(path.join(data, 'providers.json'), { force: true });
+    delete process.env.TASKDESK_CODEX_SYSTEM_CHECK;
+    if (beforeSecrets === undefined) delete process.env.TASKDESK_SECRETS_DIR;
+    else process.env.TASKDESK_SECRETS_DIR = beforeSecrets;
   }
 });

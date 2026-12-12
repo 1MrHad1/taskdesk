@@ -14,7 +14,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Duplex } from 'node:stream';
 import { isPlanTool } from '../web/plan.ts';
-import { DATA_DIR, getEvents, getTask, listTasks, shownTasks, tasksVersion, type ChatEvent, type Task } from './store.ts';
+import { DATA_DIR, getEvents, getTask, isOwnerOnly, listTasks, shownTasks, tasksVersion, type ChatEvent, type Task } from './store.ts';
 import { archivePage, archiveQuery, listOf, slimTask } from './tasklist.ts';
 import { can } from './authz.ts';
 import { LOCAL_CTX, type Ctx } from './ctx.ts';
@@ -23,6 +23,7 @@ import { PREVIEW_PREFIX, servePreview } from './preview.ts';
 import { isServer } from './mode.ts';
 import { meshConfig } from './mesh.ts';
 import { jsonCached, jsonCachedBy, requestUrl } from './routes/router.ts';
+import { toWire } from './publictask.ts';
 import { idempotent, IDEMPOTENT_SERVER_HEADER, tapBody } from './idempotency.ts';
 import { forgetPhoneSeen, notePhoneSeen, notifyTest, previewOf, registerPhone, removeDevice } from './push.ts';
 import { quietAway, viewOf } from '../web/view.ts';
@@ -220,7 +221,7 @@ function isLocal(ip: string): boolean {
 
 function json(res: http.ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { 'content-type': 'application/json' });
-  res.end(JSON.stringify(body));
+  res.end(toWire(body));
 }
 
 /** Chat events for the phone: tool calls without their (large) input and output. The step list's tools keep theirs
@@ -588,9 +589,11 @@ export function mobileHandler(api: ApiHandler, media: Handler, whois: Whois = ta
         const listed = (t: Task) => { const s = slimTask(t); const preview = previewOf(t); return preview ? { ...s, preview } : s; };
         // Built once per change of a task (store.ts tasksVersion) for all phones: they poll every 4 s each. The
         // previews follow the task's changes too (push.ts previewOf, cached by updatedAt).
-        if (url.pathname === '/api/tasks' && method === 'GET') return void jsonCachedBy(req, res, `phone|${url.searchParams.get('archived') ?? ''}`, tasksVersion(), () => listOf(shownTasks().filter((t) => !quietAway(t, viewOf(t))), url).map(listed));
+        // An Inbox conversation the person wrote into is shown, but only to its owner (isOwnerOnly): hence one list per person.
+        const phoneTasks = () => shownTasks().filter((t) => !isOwnerOnly(t) || ctx.person === null || t.owner === ctx.person);
+        if (url.pathname === '/api/tasks' && method === 'GET') return void jsonCachedBy(req, res, `phone|${ctx.person ?? ''}|${url.searchParams.get('archived') ?? ''}`, tasksVersion(), () => listOf(phoneTasks().filter((t) => !quietAway(t, viewOf(t))), url).map(listed));
         if (url.pathname === '/api/tasks/archive' && method === 'GET') {
-          const page = archivePage(shownTasks(), archiveQuery(url));
+          const page = archivePage(phoneTasks(), archiveQuery(url));
           return void jsonCached(req, res, { tasks: page.tasks.map(listed), next: page.next });
         }
         // One task (a push or a link to a task the list has not loaded, e.g. an archived one).

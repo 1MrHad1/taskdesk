@@ -523,8 +523,12 @@ export const listTasks = () => tasks;
  *  conversation sessions (inbox.ts), which show in the Inbox page. Agents still see all. */
 export const isHiddenTask = (t: Pick<Task, 'channel' | 'listed'> | undefined) => t?.channel === 'whatsapp' || (t?.channel === 'inbox' && !t.listed);
 export const shownTasks = () => tasks.filter((t) => !isHiddenTask(t));
-/** The tasks a person's app gets: all but someone else's WhatsApp chat (its owner opens it from Bots). */
-export const tasksFor = (person: string | null) => tasks.filter((t) => !isHiddenTask(t) || person === null || t.owner === person);
+/** A task only its owner may ever see (the same rule as `can` in authz.ts): the WhatsApp chat and the Inbox's
+ *  conversations, listed or not. Their tasks, events and live messages never reach anyone else. */
+export const isOwnerOnly = (t: Pick<Task, 'channel' | 'owner'> | undefined) => !!t?.channel && !!t.owner;
+/** The tasks a person's app gets: the shown ones, plus their own hidden ones (the WhatsApp chat opens from Bots),
+ *  never someone else's owner-only task (isOwnerOnly). */
+export const tasksFor = (person: string | null) => tasks.filter((t) => person === null || (isOwnerOnly(t) ? t.owner === person : !isHiddenTask(t) || t.owner === person));
 export const getTask = (id: string): Task | undefined => byId.get(id);
 
 /** A task id as the service makes them: 8 hex digits. */
@@ -703,8 +707,11 @@ function storedEvents(taskId: string): ChatEvent[] {
   list = [];
   let size = 0;
   let text: string;
+  // A previous process may have stopped mid-line. Separate the next append unless the file ends cleanly.
+  broken.add(taskId);
   try {
     text = readEventsText(taskId);
+    if (!text || text.endsWith('\n')) broken.delete(taskId);
   } catch (e) {
     // Not cached and no index changed: a short-lived error (EMFILE, EIO) must not pass as an empty chat for good,
     // which would close the task's cards and to-dos. The caller gets nothing this time; the next read tries again.

@@ -99,6 +99,7 @@ import {
   syncAsking,
   updateTask,
 } from './store.ts';
+import { uploadMayGo } from './routes/media.ts';
 import { STOPPED, cancelVoice, joinVoice, retriedForAgent, retryVoice, taskVoiceFiles, voiceForAgent, voiceGate, voiceMeta } from './voice.ts';
 import { approvedNote, checkApprovals, POLL_MS, type ApprovalDeps } from './approval.ts';
 import { resolveClaude } from './claudebin.ts';
@@ -834,7 +835,7 @@ function chatHooks(task: Task, fresh: boolean): Options['hooks'] | undefined {
         matcher: 'compact',
         hooks: [
           async () => ({
-            hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: chatContext(task.owner ?? null, chatNotesDir(task.owner ?? null, homeOf(task)), ownerName(task), 'compact') },
+            hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: chatContext(task.owner ?? null, chatNotesDir(task.owner ?? null, homeOf(task)), ownerName(task), 'compact', Date.now(), isMultiplayer() ? homeOf(task) : undefined) },
           }),
         ],
       },
@@ -1201,12 +1202,16 @@ async function deliver(task: Task, ev: ChatEvent, text: string, agentText: strin
       }
       // Multiplayer: files attached to a reply are copied to the owner, as at the start of a turn.
       const owner = isMultiplayer() && task.owner ? getPerson(task.owner) : undefined;
-      const text2 = await uploadsForSession(task, placeOf(task), owner ?? null, forAgent, incog);
+      const text2 = await uploadsForSession(task, placeOf(task), owner ?? null, forAgent, incog, [from]);
       // The turn ended while the files were copied: the message goes to the turn running now, or starts the next one.
+      // Engines without live messages (Codex, Antigravity, ACP agents) close the inbox when their turn starts: there a
+      // closed inbox is a working turn, and the message waits in it for the next turn (`late`). A second turn next to
+      // it would find its unit busy and stop that turn's process mid-step (a killed agy session then fails with 404).
+      const betweenTurns = !can(engineOf(getProvider(getTask(taskId)?.provider ?? task.provider)), 'liveMessages');
       if (run.inbox.closed || running.get(taskId) !== run) {
         const now = running.get(taskId);
         const full = incog || command ? text2 : text2 + note + (by === 'orchestrator' ? '' : stillOpen(taskId));
-        if (now && !now.parked && !now.inbox.closed) return void now.inbox.push(full, ids);
+        if (now && !now.parked && (!now.inbox.closed || betweenTurns)) return void now.inbox.push(full, ids);
         return void (await runTurn(getTask(taskId) ?? task, incog || command ? text2 : text2 + note, mode, by, askId, false, who, ids));
       }
       run.inbox.push(incog || command ? text2 : text2 + note + (by === 'orchestrator' ? '' : stillOpen(taskId)), ids);
@@ -1489,7 +1494,7 @@ async function runTurn(task0: Task, text: string, mode: Mode, by: UserBy, askId?
   }
 
   // A new session of the WhatsApp chat starts with its open threads and the last two days of the chat.
-  if (isChat(task) && !fresh && !task.sessionId) message = `${chatContext(task.owner ?? null, chatNotesDir(task.owner ?? null, homeOf(task)), ownerName(task), 'new')}\n\n${message}`;
+  if (isChat(task) && !fresh && !task.sessionId) message = `${chatContext(task.owner ?? null, chatNotesDir(task.owner ?? null, homeOf(task)), ownerName(task), 'new', Date.now(), isMultiplayer() ? homeOf(task) : undefined)}\n\n${message}`;
 
   await driveTurn(task, run, provider, async () => {
     providerOf(task);
@@ -1512,7 +1517,12 @@ async function runTurn(task0: Task, text: string, mode: Mode, by: UserBy, askId?
     const engine = engineOf(provider);
     // Engines that read new messages only between turns got this one whole: it is no longer queued.
     if (!can(engine, 'liveMessages')) for (const id of evIds) patchEvent(task.id, id, { queued: false });
-    await ENGINE_TURNS[engine](task, run, provider, message, evIds);
+    // Copy uploads to the owner's home (multiplayer) or Mac once for every engine, before the turn starts.
+    const owner = isMultiplayer() ? taskOwner(task) : null;
+    const writers = getEvents(task.id).flatMap((e) => (e.kind === 'user' && evIds.includes(e.id) ? [e.person] : []));
+    const ready = await uploadsForSession(task, place, owner, message, !!task.incognito, writers);
+    if (run.abort.signal.aborted) throw new Error('aborted');
+    await ENGINE_TURNS[engine](task, run, provider, ready, evIds);
   });
 }
 
@@ -1627,9 +1637,10 @@ function serviceSession(sessionId: string): boolean {
  * Files dropped into a message, where the session can read them: on the person's Mac (a task that runs there), else
  * multiplayer: in the owner's home (shareUploads), else they stay where they are.
  */
-function uploadsForSession(task: Task, place: Place, owner: Person | null, message: string, incognito: boolean): Promise<string> {
-  if (isMacPlace(place)) return sendUploadsToMac(owner?.id ?? null, task.id, message);
-  return owner ? shareUploads(owner, task.cwd, task.id, message, incognito) : Promise.resolve(message);
+function uploadsForSession(task: Task, place: Place, owner: Person | null, message: string, incognito: boolean, writers: readonly (string | null | undefined)[]): Promise<string> {
+  const all = [task.owner, ...writers];
+  if (isMacPlace(place)) return sendUploadsToMac(owner?.id ?? null, task.id, message, all);
+  return owner ? shareUploads(owner, task.cwd, task.id, message, incognito, all) : Promise.resolve(message);
 }
 
 /**
@@ -1637,9 +1648,9 @@ function uploadsForSession(task: Task, place: Place, owner: Person | null, messa
  * folder), which the owner's user cannot read. Copies each one the message names into the owner's
  * ~/tmp/taskdesk-uploads (through the wrapper, as them) and points the message there. A file that cannot be copied keeps its path (the agent then says it cannot read it).
  */
-async function shareUploads(owner: Person, cwd: string, taskId: string, message: string, incognito = false): Promise<string> {
+async function shareUploads(owner: Person, cwd: string, taskId: string, message: string, incognito: boolean, writers: readonly (string | null | undefined)[]): Promise<string> {
   const root = path.join(DATA_DIR, 'uploads') + path.sep;
-  const isFile = (p: string) => { const real = path.resolve(p); return real.startsWith(root) && !!fs.statSync(real, { throwIfNoEntry: false })?.isFile(); };
+  const isFile = (p: string) => { const real = path.resolve(p); return real.startsWith(root) && !!fs.statSync(real, { throwIfNoEntry: false })?.isFile() && uploadMayGo(real, writers); };
   let out = message;
   for (const from of [...uploadPaths(message, root, isFile), ...taskVoiceFiles(message, taskId)]) {
     const real = path.resolve(from);
@@ -1803,7 +1814,7 @@ async function runClaude(task: Task, run: Run, provider: Provider, message: stri
     // "Ultrathink" (web/modeloptions.ts) goes in front of the turn's first message only, never into the chat's events;
     // not in front of a slash command, which must stay first.
     const first = traitRun.prefix && !message.trimStart().startsWith('/') ? traitRun.prefix + message : message;
-    run.inbox.push(await uploadsForSession(task, place, owner, first, incog), evIds, false);
+    run.inbox.push(first, evIds, false);
     // Messages queued after a "Send now" one stay queued: the agent reads them at its next step, as before.
     for (const p of run.inbox.held.splice(0)) run.inbox.push(p.text, p.evIds);
   }
