@@ -3,8 +3,10 @@
 # Expects the simulator build in ios/build (see .github/workflows/ios.yml). Writes PNGs to ios-shots/.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="$ROOT/ios-shots"; DATA="$(mktemp -d)"; IP="${SHOTS_IP:-100.64.0.11}"; PORT="${SHOTS_PORT:-5272}"
-# A quick local run: SHOTS_IP="$(tailscale ip -4)" SHOTS_PORT=5282 (the address is already there, no alias), and
+OUT="$ROOT/ios-shots"; DATA="$(mktemp -d)"; IP="${SHOTS_IP:-127.0.0.1}"; PORT="${SHOTS_PORT:-5272}"
+# The phone listener runs only behind the server's Taskdesk network node, on 127.0.0.1 (server/mobile.ts): the harness
+# gives the test server a made-up network (TASKDESK_MESH_CONTROL/NAME, never contacted) so it starts, and the debug
+# build's -demoPair goes straight to 127.0.0.1 (plain http only there). A quick local run: SHOTS_PORT=5282, and
 # SHOTS_ONLY=remind for only the Remind me shots.
 # SHOTS_ONLY=dark for only the dark mode shots.
 # SHOTS_ONLY=approval for only the approval popup shots.
@@ -33,8 +35,6 @@ EXTRA='{}'
 # SHOTS_ONLY=models: the model picker (ModelPicker.swift) on ♥ with a favourite, and on the Claude tab; New task's Model row.
 [ "${SHOTS_ONLY:-}" = models ] && EXTRA='{"favorites":[{"provider":"claude","model":"haiku"}]}'
 node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({ name: "Sam", onboardedAt: Date.now(), ...JSON.parse(process.argv[2]) }))' "$DATA/settings.json" "$EXTRA"
-# The phone listener binds to a Tailscale address only: give the loopback one.
-ifconfig | grep -q "inet $IP " || sudo ifconfig lo0 alias "$IP" up
 NOW=$(($(date +%s) * 1000))
 cat > "$DATA/tasks.json" <<JSON
 [{"id":"demo-ask","title":"Forward Claude account mails","cwd":"$HOME/Source/taskdesk","model":"opus","status":"input","busy":false,"pending":"ask","sessionId":null,"autoTurns":0,"costUsd":0,"createdAt":$NOW,"updatedAt":$NOW,"queue":[],"lastMode":"wait"},
@@ -250,7 +250,7 @@ python3 -c 'import json,sys; p=sys.argv[1]; t=json.load(open(p)); t.append(json.
 python3 - "$DATA/uploads/demo" "$NOW" "$PV_TOKEN" > "$DATA/events/demo-preview.jsonl" <<'PY'
 import json, sys
 d, now, tok = sys.argv[1], int(sys.argv[2]), sys.argv[3]
-page = "Pricing page v2 · http://100.64.0.1:5272/preview/" + tok + "/index.html"
+page = "Pricing page v2 · http://127.0.0.1:5272/preview/" + tok + "/index.html"
 block = "\n".join([
   "Elements picked in the preview (each one's screenshot is the image named):",
   '- [image #1]: <a class="btn"> "Try Team"', "  page: " + page, "  selector: div.plan.pro > a.btn",
@@ -278,7 +278,8 @@ JSON
 # The welcome tour is done: a fresh data folder would open the app on its first step, over every page the shots go to.
 echo "{\"marks\":{},\"finishedAt\":$NOW,\"finishedBy\":\"person\"}" > "$DATA/onboarding.json"
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-TASKDESK_MODE=server TASKDESK_BOTS=on TASKDESK_DATA="$DATA" TASKDESK_PORT=5290 TASKDESK_MOBILE_PORT=$PORT TASKDESK_MOBILE_HOST=$IP \
+TASKDESK_MODE=server TASKDESK_BOTS=on TASKDESK_DATA="$DATA" TASKDESK_PORT=5290 TASKDESK_MOBILE_PORT=$PORT \
+  TASKDESK_MESH_CONTROL=https://mesh.example.com TASKDESK_MESH_NAME=td-shots \
   TASKDESK_ACCOUNT_USAGE=off TASKDESK_BROWSER_BIN="$CHROME" node "$ROOT/server/index.ts" > "$OUT/server.log" 2>&1 &
 for _ in $(seq 1 60); do grep -q "Chrome .* up\|did not start" "$OUT/server.log" 2>/dev/null && break; sleep 1; done
 cat "$OUT/server.log"

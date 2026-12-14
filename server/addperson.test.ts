@@ -107,7 +107,7 @@ test('people-request.sh: adds the person, runs install-server.sh, deletes the re
   const { r, status, calls, requestLeft } = run(REQ);
   assert.equal(r.status, 0, r.stderr + r.stdout);
   assert.equal(requestLeft, false);
-  assert.match(calls, /added bob --login bob@taskdesk.invalid --name Bob Brown --admin/);
+  assert.match(calls, /added bob --name Bob Brown --admin/);
   assert.match(calls, /install MP=1/);
   assert.equal(status.state, 'done');
   assert.equal(status.id, 'bob');

@@ -136,7 +136,7 @@ is then the provider's account, so it is the one to keep in a vault:
   approves the revision it showed (`rev`): an item that joined since is refused until the person looks again; once
   approved, nothing joins. At most 4 requests per task in 10 minutes. A site with no known item asks for one vault
   at a time.
-- Approve: Face ID, the phone opens the sealed token(s) and sends them over the phone listener (Tailscale + the
+- Approve: Face ID, the phone opens the sealed token(s) and sends them over the phone listener (the Taskdesk network + the
   person's bearer token). A token must hash to the one of the vault's setup (`tokenHash`). Taskdesk fetches exactly the request's item(s) with them (one `item get` each; a site with
   no known item first lists the vault's titles and URLs once) and drops the token right away. Only those items'
   secrets (username, password, TOTP secret) stay in the service's memory, for 2 hours (`minutes` per person,
@@ -620,7 +620,7 @@ which the extension in the person's own Chrome does not reach as targets of thei
   a guard (`--trust-code` overrides, for a new iPhone). Without a guard the person compares the code (64 bits of the
   key's SHA-256) that the iPhone computes from its own key with the one the script shows. So a server that hands out
   its own key at setup is found out.
-- The setup API takes no request that starts on the server itself (`fromThisMachine`): `tailscale serve` names the
+- The setup API takes no request that starts on the server itself (`fromThisMachine`): the network node's `serve` names the
   node's owner as the user of such a request, so any local user could otherwise act as that person. Since then the
   whole service refuses such requests in server mode (`identity.ts` `localRefused`, see SECURITY.md). Agents (the `api`
   tool) are refused too. A vault's tier changes only by removing it and setting it up again. Left open: someone who can run commands on the person's Mac (an agent through `run_on_mac` while it runs without asking and no Mac guard is paired) could remove a vault and set it up again as free; 1Password's own Touch ID prompt for `op service-account create` is the gate there.
@@ -714,8 +714,8 @@ The quickest start, in the browser (no Mac, no Terminal): a free vault. In 1Pass
 for one vault (Developer → Service accounts → New, the vault with "Read items"; developer.1password.com/docs/service-accounts/get-started),
 then in Taskdesk open Settings › Passwords and keys, type the vault's name and paste the token into the hidden field. Taskdesk
 checks that the token reads that vault (its list is the index), stores it like the setup script does (service-only
-file), and never shows it again. The same rule as step 4 below: the token goes to the server in the clear over the
-Tailscale HTTPS connection. On-request and item vaults (and payment cards) still need the phone or the Mac, below:
+file), and never shows it again. The same rule as step 4 below: the token goes to the server in the clear (only inside
+the Taskdesk network's encrypted connection). On-request and item vaults (and payment cards) still need the phone or the Mac, below:
 their tokens never reach the server in the clear.
 
 1. On the server (done by `install-server.sh`): `sudo ./scripts/install-op.sh` puts the pinned 1Password CLI into
@@ -737,7 +737,7 @@ their tokens never reach the server in the clear.
 
    1Password asks for Touch ID. For each vault the script lists the items (titles and URLs), makes a read-only
    service account (`op service-account create … --vault "<vault>:read_items" --raw`), and sends the token straight to
-   the server: in the clear over the Tailscale HTTPS connection for the free vault, sealed to the iPhone key for the
+   the server: in the clear (inside the Taskdesk network's encrypted connection) for the free vault, sealed to the iPhone key for the
    others. The token is never printed. `--dry-run` only checks. If the account address is ambiguous (several
    accounts on my.1password.eu), use the account ID from `op account list`. Run it yourself in the Mac's Terminal
    (not through an agent).

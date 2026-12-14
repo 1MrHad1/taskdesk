@@ -89,18 +89,20 @@ status running "$ID" "$NAME" "Adding $NAME"
 SERVER_MESH=false
 grep -q '^TASKDESK_MESH_CONTROL=' "$ENV_FILE" 2>/dev/null && SERVER_MESH=true
 [ "$REQ_MESH" = "$SERVER_MESH" ] || fail "the server's network changed since the request was made: ask again"
-if [ "$SERVER_MESH" = true ] && [ "$LOGIN" != "$ID@taskdesk.invalid" ]; then fail "on the Taskdesk network the login is $ID@taskdesk.invalid"; fi
+# People reach the server only over the Taskdesk network (TAS-298): without it nobody can be added.
+[ "$SERVER_MESH" = true ] || fail "set up the Taskdesk network on this server first: people join it with a code"
+[ "$LOGIN" = "$ID@taskdesk.invalid" ] || fail "on the Taskdesk network the login is $ID@taskdesk.invalid"
 
 if [ -f "$PEOPLE" ]; then
   jq -e '.people | type == "array"' "$PEOPLE" >/dev/null 2>&1 || fail "$PEOPLE is not {\"people\": [...]}"
-  if jq -e --arg id "$ID" --arg l "$LOGIN" '.people[] | select(.id == $id or ((.logins // []) | map(ascii_downcase) | index($l | ascii_downcase)))' "$PEOPLE" >/dev/null; then
-    fail "$ID or this login is in people.json already"
+  if jq -e --arg id "$ID" '.people[] | select(.id == $id)' "$PEOPLE" >/dev/null; then
+    fail "$ID is in people.json already"
   fi
 fi
 
 : >"$LOG"
 chmod 0640 "$LOG"
-ARGS=("$ID" --login "$LOGIN" --name "$NAME")
+ARGS=("$ID" --name "$NAME")
 [ "$ADMIN" = true ] && ARGS+=(--admin)
 
 echo "== add-person.sh ${ARGS[*]}" >>"$LOG"

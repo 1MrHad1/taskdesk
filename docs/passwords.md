@@ -208,10 +208,9 @@ Where a login belongs: a page's address only from a known browser (Android) or t
 `login_fill` match hosts only; importers keep these addresses too), so the next fill finds the app again.
 
 While the server cannot be reached the sealed save waits on the phone (Android: the no-backup folder; iPhone: the
-Keychain group shared with the extension) and goes with the next refresh; a save the server refuses is dropped. The
-iPhone extension sends at once itself when the phone reaches the server over Tailscale (the app shares its address
-and pairing token in that Keychain group, this device only); a server on the Taskdesk network is reached only through
-the app's node, so there the app sends it when it opens. The new login fills at once on the iPhone (it joins the
+Keychain group shared with the extension) and goes with the next refresh; a save the server refuses is dropped. A server
+is reached only through the app's own Taskdesk network node, so the save waits for the app: the app sends it when it
+opens (the extension does not send it itself). The new login fills at once on the iPhone (it joins the
 vaults as last seen and iOS's QuickType list). Tests: `server/pwstore.test.ts`, Android `PasswordsTest`, iOS
 `PasswordVaultTests`.
 
