@@ -27,17 +27,23 @@ export function insertFolder(text: string, from: number, to: number, label: stri
   return { text: out, caret: before.length + lead.length + label.length + (tail ? 1 : 0) };
 }
 
+/** Lower case without accents and with the Turkish İ/ı as "i", so a folder is found by the name typed in plain
+ *  letters: "calisma" finds "Çalışma", "cafe" finds "Café". Not `fold` from find.ts, which keeps the length so
+ *  ⌘F's match offsets stay right and so cannot drop combining marks; here only whether the path contains the
+ *  word matters, so it can. */
+const fold = (s: string) => s.replace(/[İı]/g, 'i').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
 /** Folders that fit a search: every word of `q` must be in the path; the ones whose last part starts with the
  *  search come first, then shallow ones; the order stays otherwise. */
 export function matchFolders(paths: string[], q: string, max = 60): string[] {
-  const words = q.toLowerCase().split(/[\s/]+/).filter(Boolean);
+  const words = fold(q).split(/[\s/]+/).filter(Boolean);
   if (!words.length) return paths.slice(0, max);
   const last = words[words.length - 1];
   const hits = paths.filter((p) => {
-    const l = p.toLowerCase();
+    const l = fold(p);
     return words.every((w) => l.includes(w));
   });
-  const name = (p: string) => p.toLowerCase().split('/').pop() ?? '';
+  const name = (p: string) => fold(p).split('/').pop() ?? '';
   const rank = (p: string) => (name(p).startsWith(last) ? 0 : name(p).includes(last) ? 1 : 2) * 100 + p.split('/').length;
   return hits
     .map((p, i) => ({ p, i, r: rank(p) }))
