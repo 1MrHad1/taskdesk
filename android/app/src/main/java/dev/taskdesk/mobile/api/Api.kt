@@ -26,7 +26,7 @@ class ApiException(val code: Int, message: String) : Exception(message)
 
 /**
  * The phone listener's calls (server/mobile.ts; the same allowlist as the iPhone app, ios/Taskdesk/API.swift):
- * plain HTTP on the tailnet, the pairing token as a bearer token.
+ * plain HTTP to the Taskdesk network's node on the phone (WireGuard encrypts the rest), the pairing token as a bearer token.
  */
 class Api(private val pairing: Pairing) {
     /** The demo pairing ("Try the demo"): every call is answered by Demo.handle on the phone. */
@@ -117,8 +117,8 @@ class Api(private val pairing: Pairing) {
     }
 
     /**
-     * Where the phone listener is: its tailnet address, or on the Taskdesk network the node's local proxy
-     * (http://127.0.0.1:<port>, started when it is not running; MeshNode).
+     * Where the phone listener is: on the Taskdesk network the node's local proxy (http://127.0.0.1:<port>, started
+     * when it is not running; MeshNode); the demo's own address otherwise.
      */
     private suspend fun base(): String = pairing.mesh?.let { MeshNode.base(it) } ?: pairing.baseUrl
 
@@ -139,7 +139,7 @@ class Api(private val pairing: Pairing) {
     /** The calm words after a request waited its whole budget (docs/mesh.md "Requests and the connection"); the
      *  technical detail is in the error log, not in front of the person. */
     private fun awayMessage(): String =
-        if (pairing.mesh != null) tr("Taskdesk is not reachable right now. Check your phone's connection.") else tr("Taskdesk is not reachable right now. Is Tailscale on?")
+        tr("Taskdesk is not reachable right now. Check your phone's connection.")
 
     /**
      * One request through the connection, by the rule both phone apps share (ConnectionRules, web/connection.cases.json):

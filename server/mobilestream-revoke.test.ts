@@ -25,8 +25,7 @@ console.error = orig;
 const { mobileHandler, mobileTokenFor } = await import('./mobile.ts');
 const { streamCount } = await import('./mobilestream.ts');
 
-const whois = async (ip: string) => (ip === '127.0.0.1' ? undefined : null);
-const server = http.createServer(mobileHandler(async () => {}, () => {}, whois));
+const server = http.createServer(mobileHandler(async () => {}, () => {}));
 await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
 const port = (server.address() as { port: number }).port;
 after(() => {

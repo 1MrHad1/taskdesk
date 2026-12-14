@@ -1,7 +1,7 @@
-// Pairing the phone app (iPhone and Android) from the web UI (no Mac, no SSH): the person's own pairing link for a QR code.
-//   GET /api/mobile/pair   → { url, host, port, mesh }: taskdesk://pair?host=<Tailscale IPv4>&port=<mobile port>&token=…
-//                            On a server of the Taskdesk network without Tailscale: { mesh: true } (no link), and ⇧I
-//                            shows the phone invite link of POST /api/mesh/join instead (pairReply in mobile.ts).
+// Pairing the phone app (iPhone and Android) from the web UI (no SSH): only through the server's Taskdesk network.
+//   GET /api/mobile/pair   → { mesh: true }: ⇧I shows the phone invite link of POST /api/mesh/join (pairReply in
+//                            mobile.ts). A computer without a server: 409 "The phone app needs a Taskdesk server."; a
+//                            server without the network: 409 that says so.
 //   POST /api/mobile/token → { token, target }: a phone that joined the Taskdesk network with a computer's invite link
 //                            (a new server's setup code) asks for its own phone-listener token; target = the phone
 //                            listener on the network (phoneTokenReply in mobile.ts). The person only, never an agent.
@@ -9,7 +9,8 @@
 // allow it. Multiplayer: only a person, only their own token. Never logged, never cached.
 import type { Router } from './router.ts';
 import { route } from './router.ts';
-import { pairLink, pairReply, phoneTokenReply } from '../mobile.ts';
+import { pairReply, phoneTokenReply } from '../mobile.ts';
+import { isServer } from '../mode.ts';
 import { meshConfig } from '../mesh.ts';
 
 export function register(router: Router) {
@@ -23,7 +24,7 @@ export function register(router: Router) {
       return true;
     }
     if (parts[2] !== 'pair' || method !== 'GET') return false;
-    const r = pairReply(pairLink(ctx), !!meshConfig());
+    const r = pairReply(ctx, { server: isServer(), mesh: !!meshConfig() });
     res.writeHead(r.status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     res.end(JSON.stringify(r.body));
     return true;

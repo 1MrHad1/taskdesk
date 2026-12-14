@@ -1,5 +1,5 @@
 // The person's Mac as a place, end to end in one process: the Mac's end (macagent.ts) and the server's end
-// (macchannel.ts, macplace.ts) over a unix socket like the one `tailscale serve` forwards to. A whole session runs on
+// (macchannel.ts, macplace.ts) over a unix socket like the one the Taskdesk network node's serve forwards to. A whole session runs on
 // the Mac with its stdin and stdout streamed (a fake `claude` there), a stop ends it, the Mac going offline ends it,
 // Taskdesk's own steps (the folder, a card's file) work, and only the owner's Mac is their place.
 import { test, after } from 'node:test';
@@ -43,7 +43,7 @@ const store = await import('./store.ts');
 const streams = await import('./streams.ts');
 const { asPerson } = await import('./settings.ts');
 
-mc.setWhois(async () => ({ node: { id: 'nMac', name: 'anns-mac' }, os: 'macOS', login: 'ann@example.com' }));
+mc.setWhois(async () => ({ node: { id: 'nMac', name: 'anns-mac' }, os: 'macOS', login: 'ann@taskdesk.invalid' }));
 const { markSocketConn } = await import('./routes/router.ts');
 const server = http.createServer((_q, r) => r.end());
 server.on('connection', markSocketConn);

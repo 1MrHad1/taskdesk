@@ -87,7 +87,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class SensitiveSites(val sites: List<String> = emptyList(), val canEditSites: Boolean = false)
 
 /** Settings › Team (GET /api/people-admin): who is on this server and how far adding the last person got. */
-@Serializable data class AdminPerson(val id: String = "", val name: String = "", val admin: Boolean = false, val login: String = "")
+@Serializable data class AdminPerson(val id: String = "", val name: String = "", val admin: Boolean = false)
 @Serializable data class AddStatus(
     val installed: Boolean = true, val rid: String? = null, val state: String? = null, val id: String? = null,
     val name: String? = null, val code: String? = null, val message: String? = null,

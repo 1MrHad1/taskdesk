@@ -1,5 +1,5 @@
 // The Taskdesk network in the desktop app (Mac, Windows, Linux; docs/mesh.md, "The client contract"): a computer joins
-// a Taskdesk server's own network with an invite link from Settings › Environments › Taskdesk network, without Tailscale.
+// a Taskdesk server's own network with an invite link from Settings › Environments › Taskdesk network.
 //
 // The app carries the helper `taskdesk-net` (mesh/cmd/taskdesk-net, Go, built per platform next to these files). On
 // every start with a mesh server it runs the helper, which starts this computer's node (its keys in a state folder

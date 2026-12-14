@@ -15,7 +15,6 @@ export function PeoplePage({ flash }: { flash: (text: string) => void }) {
   const [data, setData] = useState<PeopleAdmin | null>(null);
   const [error, setError] = useState("");
   const [name, setName] = useState("");
-  const [login, setLogin] = useState("");
   const [admin, setAdmin] = useState(false);
   const [busy, setBusy] = useState(false);
   // The person added in this session: its invite link stays on the page until it is closed.
@@ -54,10 +53,9 @@ export function PeoplePage({ flash }: { flash: (text: string) => void }) {
     setShown(null);
     setBusy(true);
     try {
-      const r = await api.addPerson({ name, ...(data?.mesh ? {} : { login }), admin });
+      const r = await api.addPerson({ name, admin });
       waiting.current = r.rid;
       setName("");
-      setLogin("");
       setAdmin(false);
     } catch (e) {
       setError((e as Error).message);
@@ -67,7 +65,7 @@ export function PeoplePage({ flash }: { flash: (text: string) => void }) {
 
   const st = data?.status;
   const failed = st?.state === "failed" && !busy ? st : null;
-  const canAdd = !!data && st?.installed !== false && name.trim() !== "" && (data.mesh || login.trim() !== "") && !busy;
+  const canAdd = !!data && st?.installed !== false && name.trim() !== "" && data.mesh && !busy;
   const copy = async (text: string) => {
     await navigator.clipboard.writeText(text);
     flash(tr("Code copied"));
@@ -98,9 +96,7 @@ export function PeoplePage({ flash }: { flash: (text: string) => void }) {
               </Button>
             </div>
             </>
-          ) : (
-            <div className="mrow set-row muted">{tr("They open this server with their Tailscale login and see their own Taskdesk.")}</div>
-          )}
+          ) : null}
         </SetGroup>
       )}
       {failed && (
@@ -112,23 +108,18 @@ export function PeoplePage({ flash }: { flash: (text: string) => void }) {
       <SetGroup title={tr("People on this server")}>
         {data === null && <SkeletonRows rows={2} label={tr("Loading…")} className="set-skel" />}
         {data?.people.map((p) => (
-          <SetRow key={p.id} label={<span className="row-person"><Avatar person={p.id} size={20} /> {p.name}</span>} status={data.mesh ? undefined : p.login}>
+          <SetRow key={p.id} label={<span className="row-person"><Avatar person={p.id} size={20} /> {p.name}</span>}>
             {p.admin && <span className="muted">{tr("admin")}</span>}
           </SetRow>
         ))}
       </SetGroup>
       <SetGroup
         title={tr("Add a person")}
-        note={data?.mesh ? tr("They connect with a one-time invite link. No account of theirs is needed.") : tr("They sign in with their own Tailscale login.")}
+        note={data && !data.mesh ? tr("Set up the Taskdesk network on this server first: people join it with a code.") : tr("They connect with a one-time invite link. No account of theirs is needed.")}
       >
         <SetRow label={tr("Name")}>
           <Input className="set-input" value={name} onChange={(e) => setName(e.target.value)} disabled={busy} spellCheck={false} maxLength={40} aria-label={tr("Name")} onKeyDown={(e) => e.key === "Enter" && canAdd && void add()} />
         </SetRow>
-        {data && !data.mesh && (
-          <SetRow label={tr("Tailscale login")}>
-            <Input className="set-input" value={login} onChange={(e) => setLogin(e.target.value)} disabled={busy} spellCheck={false} placeholder="name@example.com" /* i18n-ignore */ aria-label={tr("Tailscale login")} onKeyDown={(e) => e.key === "Enter" && canAdd && void add()} />
-          </SetRow>
-        )}
         <SetSwitch label={tr("Admin")} tip={tr("May add people, manage accounts and see other people's tasks")} on={admin} onChange={setAdmin} disabled={busy} />
         <div className="mrow set-row">
           <span className="mrow-fill" />

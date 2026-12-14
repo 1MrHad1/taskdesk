@@ -45,7 +45,6 @@ import dev.taskdesk.mobile.api.MeshPage
 import dev.taskdesk.mobile.api.Place
 import dev.taskdesk.mobile.DeviceGroups
 import dev.taskdesk.mobile.Pairing
-import dev.taskdesk.mobile.ServerInfo
 import dev.taskdesk.mobile.tr
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -61,7 +60,7 @@ import java.time.format.DateTimeFormatter
  * the default, as on the web). A computer that is both is one row (DeviceGroups.kt). Then Where new tasks run: whether
  * new tasks go to your computer, and how many at once (with a paired computer). Then the network blocks
  * (`networkBlocks`, ServerPage.kt): the Taskdesk network with Add a phone / Add a computer, the Connection (the server,
- * your servers, Disconnect) and Shared links under Advanced; in the demo Leave the demo. The Tailscale banner is on top.
+ * your servers, Disconnect) and Shared links under Advanced; in the demo Leave the demo.
  * `windowsOnly`: every paired computer is a Windows PC, where placement does not send tasks.
  */
 @Composable
@@ -105,8 +104,6 @@ fun DevicesScreen(
     // The spec's blocks (web/settings.cases.json "places"): Add environment, the server and My
     // devices, then Where new tasks run, then the Taskdesk network, Connection and Shared links (networkBlocks).
     Page(tr(dev.taskdesk.mobile.SettingsTree.section("places").key), onBack, list) {
-        // Transition banner while the pairing is over Tailscale; remove with the Tailscale code (TAS-298).
-        if (!pairing.isDemo) ServerInfo.tailscaleNotice(pairing.overTailscale)?.let { t -> item { TailscaleNote(t) } }
         error?.let { e -> item { Text(e, color = p.danger, modifier = Modifier.padding(16.dp)) } }
         if (admin) item {
             OutlinedButton(onClick = { placeName = ""; placeSsh = ""; addingPlace = true }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth()) { Text(tr(P.ADD_ENVIRONMENT)) }
@@ -122,7 +119,7 @@ fun DevicesScreen(
         item { Head(tr(P.MY_DEVICES)) }
         if (groups == null || m == null) item { CircularProgressIndicator(Modifier.padding(16.dp).size(20.dp), strokeWidth = 2.dp) }
         else {
-            if (groups.rows.isEmpty()) item { Foot(if (m.on) tr("No device yet. Add your computer or a phone.") else tr("The Taskdesk network is off on this server. Devices reach it through Tailscale.")) }
+            if (groups.rows.isEmpty()) item { Foot(tr("No device yet. Add your computer or a phone.")) }
             groups.rows.forEach { r -> item(key = r.key) { MachinePanel(r.place, r.device, r.name, admin, onDefault = { r.place?.let { pl -> placeAction { api.defaultPlace(pl.id) } } }, onRemovePlace = { removingPlace = r.place }, onRemoveDevice = { removing = r.device }) } }
             item {
                 OutlinedButton(onClick = { scope.launch { checking = true; loadPlaces(fresh = true); loadMesh(); checking = false } }, enabled = !checking, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { Text(if (checking) tr("Checking…") else tr("Check again")) }

@@ -5,7 +5,7 @@ import SwiftUI
 /// environment, the server (one per Taskdesk network) and My devices, then Where new tasks run (Use my
 /// computer for tasks and how many at once, with a paired computer; web/Mac.tsx `ComputerPlacement`), then the network
 /// blocks (`NetworkSections`, NetworkView.swift): Taskdesk network with Add a phone / Add a computer, Connection (the
-/// server, Your servers, Disconnect) and Shared links; in the demo Leave the demo. The Tailscale banner is on top. My devices shows each machine once: the person's devices on the server's own Taskdesk network (server/mesh.ts, docs/mesh.md; a one-time code to add one,
+/// server, Your servers, Disconnect) and Shared links; in the demo Leave the demo. My devices shows each machine once: the person's devices on the server's own Taskdesk network (server/mesh.ts, docs/mesh.md; a one-time code to add one,
 /// removing one) and the computers and SSH machines that run tasks (an admin adds an SSH machine, removes one and picks the default, as on the
 /// web). A computer that is both is one row (DeviceGroups.swift). Android's DevicesScreen is the same page.
 struct DevicesView: View {
@@ -33,12 +33,6 @@ struct DevicesView: View {
         // like it did nothing.
         ScrollViewReader { proxy in
             List {
-                // Transition banner while the pairing is over Tailscale; remove with the Tailscale code (TAS-298).
-                if store.pairing?.isDemo != true, let text = ServerInfo.tailscaleNotice(tailscale: store.pairing?.overTailscale == true) {
-                    Section { TailscaleNote(text: text) }
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                }
                 if let error { Section { Text(error).foregroundStyle(.red).font(.subheadline) }.id("top-error") }
                 if admin {
                     Section {
@@ -89,7 +83,7 @@ struct DevicesView: View {
         Section {
             if let g = groups, mesh != nil {
                 if g.rows.isEmpty {
-                    Text(mesh?.on == true ? tr("No device yet. Add your computer or a phone.") : tr("The Taskdesk network is off on this server. Devices reach it through Tailscale."))
+                    Text(tr("No device yet. Add your computer or a phone."))
                         .foregroundStyle(.secondary).font(.subheadline)
                 }
                 ForEach(g.rows) { r in machineRow(place: r.place, device: r.device, name: r.name) }

@@ -1,23 +1,21 @@
-// ⇧I: pair the Taskdesk phone app (iPhone and Android) with this Taskdesk, without a Mac or SSH. A QR code of my own
-// pairing link (taskdesk://pair from GET /api/mobile/pair: this machine's Tailscale address and my token) to scan on the
-// app's pairing screen (on the iPhone the Camera app opens it too), and "Open in the app" for when this page is open in
-// the phone's own browser. The token text never shows. Beside it the app's download (TestFlight) as a QR code too
+// ⇧I: pair the Taskdesk phone app (iPhone and Android) with this Taskdesk server, without a Mac or SSH. The phone
+// reaches a server only over its Taskdesk network (docs/mesh.md, TAS-298): this page shows the phone invite link
+// (POST /api/mesh/join, the same as Settings › Environments › Taskdesk network › Add a phone) as a QR code to scan on the
+// app's pairing screen (on the iPhone the Camera app opens it too); one scan connects and pairs. "Open in the app" for
+// when this page is open in the phone's own browser. Beside it the app's download (TestFlight) as a QR code too
 // (GetPhoneApp.tsx), so nothing has to be copied to the phone.
-// On a computer that is connected to a server, the phone belongs to the server: this page says so first, and this
-// computer's own code (its private side only) stays folded behind a button.
-// A server on the Taskdesk network (docs/mesh.md) shows the phone invite link instead (POST /api/mesh/join, the same as
-// Settings › Environments › Taskdesk network › Add a phone; one scan connects and pairs, no Tailscale on the phone). When the
-// server runs Tailscale too, its code stays one click away ("Use Tailscale instead").
+// GET /api/mobile/pair says whether pairing works here: a computer without a server answers "The phone app needs a
+// Taskdesk server." (409), a server without the network says so too; this page shows that sentence. On a computer that
+// is connected to a server, the phone belongs to the server: this page sends the person there.
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { api } from './api.ts';
-import { here } from './mode.ts';
 import { CloseButton, Surface, keyAway } from './surface.tsx';
-import { Button, Notice } from "./ui.tsx";
+import { Notice } from "./ui.tsx";
 import { Button as UiButton } from "./components/ui/button.tsx";
 import { buttonClass } from "./ui/classes.ts";
 import { GetAppTile, QrTile } from './GetPhoneApp.tsx';
-import { uiLocale, useT, useTN } from './i18n.ts';
+import { serverText, uiLocale, useT, useTN } from './i18n.ts';
 
 // The server's pairing section. The old address on purpose: a server that is not updated yet knows only this one, a
 // newer one sends it on to #/settings/phone (route.ts).
@@ -26,42 +24,32 @@ const SERVER_PAIRING = '#settings=iphone';
 export function PairPhone({ onClose, serverHost }: { onClose: () => void; serverHost?: string | null }) {
   const tr = useT();
   const tn = useTN();
-  const [showLocal, setShowLocal] = useState(!serverHost);
-  const [link, setLink] = useState<{ url: string; host: string; port: number } | null>(null);
+  // A computer connected to a server: the phone pairs with the server, not here.
+  const showLocal = !serverHost;
+  // The phone invite link of the Taskdesk network (a taskdesk://join code) and when it expires.
+  const [link, setLink] = useState<{ url: string; expires: string } | null>(null);
   const [qr, setQr] = useState('');
   const [error, setError] = useState('');
-  // The Taskdesk network: its phone invite link (expires) and whether Tailscale's code is offered beside it.
-  const [mesh, setMesh] = useState<{ expires: string; tailscale: boolean } | null>(null);
-  const [useTailscale, setUseTailscale] = useState(false);
 
   useEffect(() => {
     if (!showLocal) return;
     let live = true;
     setError('');
     (async () => {
+      // 409 without a server or without its network: the error says so ("The phone app needs a Taskdesk server.").
       const r = await api.mobilePair();
-      const ts = r.url && r.host && r.port ? { url: r.url, host: r.host, port: r.port } : null;
-      if (r.mesh && !useTailscale) {
-        // The person's own click (⇧I) makes the code; the server refuses an agent.
-        const j = await api.meshJoin('phone');
-        const img = await QRCode.toDataURL(j.code, { errorCorrectionLevel: 'M', margin: 2, width: 240 });
-        if (!live) return;
-        setMesh({ expires: j.expires, tailscale: !!ts });
-        setLink({ url: j.code, host: '', port: 0 });
-        setQr(img);
-        return;
-      }
-      if (!ts) throw new Error(tr('Tailscale is not running on {where}, so the phone cannot reach it.', { where: tr(here()) }));
-      const img = await QRCode.toDataURL(ts.url, { errorCorrectionLevel: 'M', margin: 2, width: 240 });
+      if (!r.mesh) throw new Error(tr("The phone app needs a Taskdesk server."));
+      // The person's own click (⇧I) makes the code; the server refuses an agent.
+      const j = await api.meshJoin('phone');
+      const img = await QRCode.toDataURL(j.code, { errorCorrectionLevel: 'M', margin: 2, width: 240 });
       if (!live) return;
-      setMesh(null);
-      setLink(ts);
+      setLink({ url: j.code, expires: j.expires });
       setQr(img);
-    })().catch((e) => live && setError((e as Error).message));
+    })().catch((e) => live && setError(serverText((e as Error).message)));
     return () => {
       live = false;
     };
-  }, [showLocal, useTailscale]);
+  }, [showLocal]);
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -98,7 +86,7 @@ export function PairPhone({ onClose, serverHost }: { onClose: () => void; server
           openInApp
         )}
       </div>
-      {serverHost && !showLocal && (
+      {serverHost && (
         <div className="mgroup">
           <div className="mrow qr-tiles">
             <GetAppTile />
@@ -111,19 +99,13 @@ export function PairPhone({ onClose, serverHost }: { onClose: () => void; server
             <span className="set-label">
               {tn("Connects to {host}", { host: <span className="mono">{serverHost.replace(/^https?:\/\//, '')}</span> })}
             </span>
-            {!showLocal && (
-              <Button variant="ghost" size="sm" onClick={() => setShowLocal(true)} tip={tr("Connects the phone to this computer's private side only (private sessions)")}>
-                {tr("Show this computer's code")}
-              </Button>
-            )}
-            {showLocal && openInApp}
           </div>
         </div>
       )}
       {showLocal && (
         <div className="mgroup">
-          <div className="mgroup-head" data-tip={mesh ? tr("The device connects to this server's own network with it; no account needed") : link ? tr('The phone must be on the same Tailscale network as {where}; the app connects to {host}:{port}', { where: tr(here()), host: link.host, port: link.port }) : tr('The phone must be on the same Tailscale network as {where}', { where: tr(here()) })}>
-            {serverHost ? tr("This computer's private side: scan it on the phone app's start screen, then confirm in the app") : tr("Scan it on the phone app's start screen, then confirm in the app")}
+          <div className="mgroup-head" data-tip={tr("The device connects to this server's own network with it; no account needed")}>
+            {tr("Scan it on the phone app's start screen, then confirm in the app")}
           </div>
           <p className="mgroup-note">{tr("iPhone: the Camera app opens the code too. Android: scan it on the app's own start screen, not with the camera app.")}</p>
           {error ? (
@@ -135,15 +117,8 @@ export function PairPhone({ onClose, serverHost }: { onClose: () => void; server
             </div>
           )}
           {!error && <p className="mgroup-note pair-warn">{tr("Keep this code private: whoever scans it controls your tasks.")}</p>}
-          {!error && mesh && (
-            <p className="mgroup-note">{tr("Valid once, until {time}.", { time: new Date(mesh.expires).toLocaleTimeString(uiLocale(), { hour: "2-digit", minute: "2-digit" }) })}</p>
-          )}
-          {(mesh?.tailscale || useTailscale) && (
-            <div className="mrow">
-              <Button variant="ghost" size="sm" onClick={() => setUseTailscale((v) => !v)} tip={useTailscale ? tr("A code for this server's own network: no Tailscale on the phone") : tr("For a phone that already has Tailscale in this server's tailnet")}>
-                {useTailscale ? tr("Use the Taskdesk network instead") : tr("Use Tailscale instead")}
-              </Button>
-            </div>
+          {!error && link && (
+            <p className="mgroup-note">{tr("Valid once, until {time}.", { time: new Date(link.expires).toLocaleTimeString(uiLocale(), { hour: "2-digit", minute: "2-digit" }) })}</p>
           )}
         </div>
       )}

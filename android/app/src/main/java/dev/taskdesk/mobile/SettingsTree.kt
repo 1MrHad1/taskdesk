@@ -392,11 +392,10 @@ object SettingsTree {
         const val ON_SERVER = "People on this server"
         const val ADD = "Add a person"
         const val NAME = "Name"
-        const val LOGIN = "Tailscale login"
         const val ADMIN = "Admin"
         val groups = listOf(
             Group(ON_SERVER, emptyList()),
-            Group(ADD, listOf(NAME, LOGIN, ADMIN)),
+            Group(ADD, listOf(NAME, ADMIN)),
         )
     }
 

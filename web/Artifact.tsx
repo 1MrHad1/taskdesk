@@ -106,18 +106,15 @@ const URL_RE =
 
 export const isArtifact = (url: string) => ARTIFACT_RE.test(url);
 
-/** A tailnet page over https: a browser can show it in an <iframe> too (claude.ai refuses frames; localhost is not
- *  this device's, and an https page cannot frame http). */
-const TAILNET = /^https:\/\/[\w-]+\.[\w-]+\.ts\.net(:\d+)?(\/|$)/;
-/** In an <iframe> (not the desktop app's webview): a task's files everywhere, tailnet pages in a browser. */
+/** In an <iframe> (not the desktop app's webview): a task's files everywhere, share links in a browser. */
 /** A share link of the server (server/meshshare.ts) on this page's own origin: `/s/<id>/`, which the server sends on to
- *  the share's tailnet address or serves in a sandbox (a browser; the desktop app shows it in its webview). */
+ *  the share's own origin or serves in a sandbox (a browser; the desktop app shows it in its webview). */
 const sharePage = (url: string) => !inElectron && typeof location !== "undefined" && /^\/s\/[a-f0-9]{12,32}(\/|$)/.test(url.startsWith(location.origin) ? url.slice(location.origin.length) : url);
 /** A share's own origin on this computer (`<id>.share.localhost`, netlinks.ts `shareUrlHere`): a browser resolves it to
  *  this computer like the page itself, and it is an origin of its own, so it frames safely. */
 const SHARE_LOCAL = /^http:\/\/[a-f0-9]{12,32}\.share\.localhost(:\d+)?(\/|$)/;
-const inFrame = (url: string) => isFilePreview(url) || sharePage(url) || (!inElectron && (TAILNET.test(url) || SHARE_LOCAL.test(url)));
-/** A task's files (/preview/…) show in every client, tailnet pages in a browser too; the rest only in the desktop
+const inFrame = (url: string) => isFilePreview(url) || sharePage(url) || (!inElectron && SHARE_LOCAL.test(url));
+/** A task's files (/preview/…) show in every client, share links in a browser too; the rest only in the desktop
  *  app's webview (links.ts `PREVIEW_OK`). */
 export const canPreview = (url: string) => inFrame(url) || (inElectron && PREVIEW_OK.test(url));
 
@@ -564,7 +561,7 @@ export function ArtifactPane({ preview: given, onClose, hidden, onFail, taskId, 
       if (f.isMainFrame === false || f.errorCode === -3) return;
       setFailed(f.errorDescription || "the page did not load");
     };
-    // tailscale serve returns HTTP 502 with an empty body when the local dev server is not running: Electron does not
+    // A proxy in front (the share's) returns HTTP 502 with an empty body when the local dev server is not running: Electron does not
     // emit did-fail-load for HTTP errors, only did-navigate with httpResponseCode. Show the dead-server state instead
     // of a blank white pane.
     const onNavigate = (e: Event) => {

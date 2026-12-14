@@ -282,7 +282,6 @@
       { "title": "People on this server", "rows": [] },
       { "title": "Add a person", "rows": [
         { "label": "Name" },
-        { "label": "Tailscale login" },
         { "label": "Admin" }
       ] }
     ]

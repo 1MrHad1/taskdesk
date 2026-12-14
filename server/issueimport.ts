@@ -1,7 +1,7 @@
 // The Linear import (Issues › ⋯ › Import from Linear, `POST /api/issues/import/linear`): every open issue of the
 // Linear workspace, with its key, status, priority, labels, due date, description and who does it, into a shared group
 // per Linear team (server/issues.ts `importIssues`). Run again, it adds only the new ones. The key is the one linear.ts
-// uses (LINEAR_API_KEY, or the taskdesk key store). People are matched by their email (their Tailscale or git login).
+// uses (LINEAR_API_KEY, or the taskdesk key store). People are matched by their email (their git email).
 import { linearKey } from './linear.ts';
 import { importIssues, type ImportedIssue } from './issues.ts';
 import { isMultiplayer, listPeople } from './people.ts';
@@ -69,7 +69,7 @@ export async function importLinear(person: string | null, teams?: string[]): Pro
   const personOf = (email: string): string | null => {
     const e = email.toLowerCase();
     if (!isMultiplayer()) return 'me';
-    return people.find((p) => p.logins.some((l) => l.toLowerCase() === e) || p.git.email.toLowerCase() === e)?.id ?? null;
+    return people.find((p) => p.git.email.toLowerCase() === e)?.id ?? null;
   };
   const nodes: LinearNode[] = [];
   let after: string | null = null;

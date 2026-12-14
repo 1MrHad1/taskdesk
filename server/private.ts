@@ -109,7 +109,7 @@ export function privateSettings(dataDir = DATA_DIR): { autoMemoryDirectory: stri
 }
 
 /**
- * A connector that reaches the server: http/sse (or anything with a url) whose host is the server, a Tailscale
+ * A connector that reaches the server: http/sse (or anything with a url) whose host is the server, a Taskdesk network
  * address or name, or that uses the kit's headers helper (the gateway key). Local (stdio) connectors never do.
  */
 export function reachesServer(cfg: McpServerConfig | Record<string, unknown>, host: string | null): boolean {
@@ -126,7 +126,7 @@ export function reachesServer(cfg: McpServerConfig | Record<string, unknown>, ho
       return true; // an address we cannot read: not in a private session
     }
     if (host && (h === host || hp === host)) return true;
-    if (h.endsWith('.ts.net') || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h)) return true;
+    if (h.endsWith('.internal') || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h)) return true;
     return false;
   }
   // stdio: a command on this Mac. The kit's gateway bridge (`taskdesk gateway connect …`) goes to the server.

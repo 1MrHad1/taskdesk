@@ -835,15 +835,14 @@ export async function squarePicture(file: File, size = 256): Promise<string> {
   return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/png");
 }
 
-/** Shared server: the person's profile picture (server/avatars.ts): the sign-in account's picture, one of their own,
- *  or the initial. Everyone sees it next to the person's tasks and messages. */
+/** Shared server: the person's profile picture (server/avatars.ts): one of their own, or the initial. Everyone sees it next to the person's tasks and messages. */
 export function ProfilePictureField({ onSaved }: { onSaved: (m: string) => void }) {
   const tr = useT();
   const [pic, setPic] = useState<ProfilePicture | null>(null);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    api.profilePicture().then(setPic).catch(() => setPic({ mode: "initials", sso: false }));
+    api.profilePicture().then(setPic).catch(() => setPic({ mode: "initials" }));
   }, []);
   const save = async (body: Parameters<typeof api.setProfilePicture>[0], done: string) => {
     setBusy(true);
@@ -873,11 +872,6 @@ export function ProfilePictureField({ onSaved }: { onSaved: (m: string) => void 
       <Button size="sm" variant="outline" disabled={busy || !pic} onClick={() => fileRef.current?.click()} tip={tr("Choose a picture from this device")}>
         {tr("Upload…")}
       </Button>
-      {pic?.sso && pic.mode !== "sso" && (
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => void save({ mode: "sso" }, tr("Using the picture of your sign-in account"))} tip={tr("The picture of the account you sign in with (Google or GitHub)")}>
-          {tr("Use account picture")}
-        </Button>
-      )}
     </SetRow>
   );
 }

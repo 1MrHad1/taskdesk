@@ -286,7 +286,7 @@ export const NO_STEP = [
   "onboardingStep",
   // A widget page's preview address: only adds the page to the task's Preview list, like opening it.
   "widgetPreview",
-  // The profile picture (Settings › Updates and system): the row itself is the way back (Use initials, Use account picture, Upload…).
+  // The profile picture (Settings › Updates and system): the row itself is the way back (Use initials, Upload…).
   "setProfilePicture",
   // A dev server (web/devservers.ts): starting it again is its own undo; nothing of the person's data changes.
   "devServerStart", "devServerRestart", "devServerStop",

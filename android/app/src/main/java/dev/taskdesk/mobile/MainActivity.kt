@@ -299,7 +299,6 @@ class MainActivity : ComponentActivity() {
                         onRefresh = store::pullRefresh, onRowAction = store::listAction, onPin = store::setPin, onSeen = store::markSeen,
                         archiveMore = archiveMore, onArchiveMore = store::loadArchive,
                         pick = pick,
-                        tailscaleNotice = ServerInfo.tailscaleNotice(pairing?.overTailscale == true),
                         // Two servers or more: the current one's name in the top bar, with the others to switch to.
                         servers = if (pick == null && servers.size >= 2) dev.taskdesk.mobile.ui.ServerChoice.of(servers, serverKey, onSwitch = { store.switchServer(it) }, onAdd = { store.addingServer.value = true }) else null,
                         projects = projectsInfo, foldedProjects = foldedProjects, onFoldProject = store::toggleProject,
@@ -722,9 +721,10 @@ class MainActivity : ComponentActivity() {
             }
         }
         val data = intent?.dataString
-        if (data != null && data.startsWith("taskdesk://pair")) {
-            val ok = store.pair(data)
-            Toast.makeText(this, if (ok) tr("Connected.") else tr("Not a Taskdesk connection link."), Toast.LENGTH_LONG).show()
+        // An old pairing link (taskdesk://pair, a pairing over Tailscale): says how to get a phone code instead.
+        if (data != null && Pairing.isOldCode(data)) {
+            if (store.pairing.value == null) store.joinError.value = Pairing.OLD_CODE
+            else store.toast.value = Store.Toast(Pairing.OLD_CODE)
         }
         // A Taskdesk network invite link (Settings › Environments › Taskdesk network › Add a phone): the pairing screen shows the progress.
         // Show the error in the pairing screen (or in-app ToastBar when already paired) instead of a system Toast,

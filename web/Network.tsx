@@ -1,4 +1,4 @@
-// Settings › Environments › Taskdesk network (server/mesh.ts, docs/mesh.md): the server's own network, no Tailscale account.
+// Settings › Environments › Taskdesk network (server/mesh.ts, docs/mesh.md): the server's own network, no outside account.
 // A one-time code to add a device (the devices themselves are listed above, under My devices, each machine once: Places.tsx): the phone apps (iPhone and Android) scan it as a QR code, the
 // desktop app gets it as text to paste on its start page (no QR: it is on a computer, not a camera). The phone apps
 // have the same page (Settings › Environments: ios DevicesView.swift, android DevicesScreen.kt). Next to a phone's code the

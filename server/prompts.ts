@@ -26,37 +26,33 @@ export function browserNetNote(n: string, env: NodeJS.ProcessEnv = process.env):
 }
 
 /**
- * How an agent on a server puts a page it runs on the tailnet, for the preview next to the chat (`ui` open_artifact).
- * TASKDESK_PREVIEW_COMMAND names a server's own command (e.g. a sudo helper that gives each person a port range);
- * `<port>` stands for the port. Plain `tailscale serve` needs the agents' user to be a Tailscale operator.
+ * A server's own command that a dev server's port is given to when it starts (e.g. a sudo helper that gives each
+ * person a port range), TASKDESK_PREVIEW_COMMAND; `<port>` stands for the port. None by default: on the Taskdesk
+ * network a dev server's page goes out as a share link (devservers.ts), nothing to run.
  */
-export function previewCommand(env: NodeJS.ProcessEnv = process.env): string {
-  return env.TASKDESK_PREVIEW_COMMAND?.trim() || 'tailscale serve --bg --https=<port> http://127.0.0.1:<port>';
+export function previewCommand(env: NodeJS.ProcessEnv = process.env): string | null {
+  return env.TASKDESK_PREVIEW_COMMAND?.trim() || null;
 }
 
 /** Optional command to un-expose a port when a dev server stops (`<port>` stands for the port). */
 export function previewStopCommand(env: NodeJS.ProcessEnv = process.env): string | null {
-  if (env.TASKDESK_PREVIEW_STOP_COMMAND?.trim()) return env.TASKDESK_PREVIEW_STOP_COMMAND.trim();
-  if (!env.TASKDESK_PREVIEW_COMMAND?.trim()) return 'tailscale serve --https=<port> off';
-  return null;
+  return env.TASKDESK_PREVIEW_STOP_COMMAND?.trim() || null;
 }
 
-/** The server runs the Taskdesk network (docs/mesh.md): its people's devices may have no Tailscale, so pages the agents
- *  run go out as share links (meshshare.ts), never as tailnet addresses. */
+/** The server runs the Taskdesk network (docs/mesh.md), the way its people's devices reach it: pages the agents run
+ *  go out as share links (meshshare.ts). */
 export const meshNet = (env: NodeJS.ProcessEnv = process.env) => !!meshConfig(env);
 
 /** The pages an agent shows by URL (the preview's address rule). */
 export function pagesByUrl(n: string, env: NodeJS.ProcessEnv = process.env): string {
   return meshNet(env)
     ? `pages on ${n}'s computer (http://localhost:<port>) and share links of this server (taskdesk://netshare/<id>, from the dev server start call or \`share_port\`)`
-    : `pages on ${n}'s computer (http://localhost:<port>) and tailnet pages (https://….ts.net)`;
+    : `pages on ${n}'s computer (http://localhost:<port>)`;
 }
 
-/** How a page the agent runs on the server reaches the preview: a share link on the Taskdesk network, else the tailnet. */
-export function serverPagesNote(env: NodeJS.ProcessEnv = process.env): string {
-  if (meshNet(env))
-    return `The dev server start call above shares its port on this server's network by itself and returns its share link (taskdesk://netshare/<id>). A page you run here by hand: share its port with \`share_port\` (only devices on this server's network open it, never public) and open the link it gives in the preview. Give those share links on cards too, never a .ts.net or localhost address: the devices here may have no Tailscale.`;
-  return `The dev server start call above puts its port on the tailnet by itself. A page you run here by hand: put its port on the tailnet: \`${previewCommand(env)}\` (tailnet only, never public; the page is then https://<this server's .ts.net name>:<port>), and open that in the preview.`;
+/** How a page the agent runs on the server reaches the preview: a share link on the server's Taskdesk network. */
+export function serverPagesNote(): string {
+  return `The dev server start call above shares its port on this server's network by itself and returns its share link (taskdesk://netshare/<id>). A page you run here by hand: share its port with \`share_port\` (only devices on this server's network open it, never public) and open the link it gives in the preview. Give those share links on cards too, never a localhost address or a host name of this server: the devices reach this server only over its Taskdesk network.`;
 }
 
 /** What the task owner has paired: `computer` = the platform of their paired computer (macchannel.ts `computerPlatform`),
@@ -225,7 +221,7 @@ export const systemFixPrompt = (n: string, problems: string[], mac = !S && proce
 
 Find the cause first, then fix what is safe:
 - Disk: measure what takes the space (\`du -xhd1\` on the home folder and its big folders; \`df -h /\`). Safe to remove without asking: caches that rebuild by themselves (${mac ? '\`~/Library/Caches\`, \`pnpm store prune\`, \`npm cache clean --force\`, \`brew cleanup\`, Xcode DerivedData, old iOS simulators with \`xcrun simctl delete unavailable\`, \`.next\`, \`dist\` and build output folders of repos, Colima/Docker images that no container uses' : '\`~/.cache\` (but not \`~/.cache/ms-playwright\`), \`pnpm store prune\`, \`npm cache clean --force\`, \`.next\`, \`dist\` and build output folders of repos, Docker images and build cache that no container uses (\`docker image prune\`, \`docker builder prune\`)'}), and leftover temp files of agents. Never remove documents, photos, videos, mail, repos, \`node_modules\` of a repo another task works in, Git history, \`~/.taskdesk\`, \`~/.claude\` or anything you are not sure about: list those with their size and ask ${n} once.
-- Memory and CPU: list the top processes ${mac ? '(\`ps -Ao pid,ppid,%cpu,rss,etime,command -r | head -30\` and by memory with \`-m\`)' : '(\`ps -eo pid,ppid,%cpu,rss,etime,args --sort=-%cpu | head -30\` and by memory with \`--sort=-rss\`)'}. Stop processes that are clearly left over: dev servers, test runners, headless browsers, \`node\` or \`python\` processes that an agent started and that no running task still needs, stuck builds. Stop each by its PID, never with \`pkill\` or \`killall\`. Do not quit ${S ? 'the Taskdesk service, Docker or Tailscale' : `${n}'s own apps (Chrome, Slack, editors, the Taskdesk app and service)`} and do not stop processes of a Taskdesk task that is still working: ask ${n} instead, with what each one uses.
+- Memory and CPU: list the top processes ${mac ? '(\`ps -Ao pid,ppid,%cpu,rss,etime,command -r | head -30\` and by memory with \`-m\`)' : '(\`ps -eo pid,ppid,%cpu,rss,etime,args --sort=-%cpu | head -30\` and by memory with \`--sort=-rss\`)'}. Stop processes that are clearly left over: dev servers, test runners, headless browsers, \`node\` or \`python\` processes that an agent started and that no running task still needs, stuck builds. Stop each by its PID, never with \`pkill\` or \`killall\`. Do not quit ${S ? 'the Taskdesk service, Docker or the network services' : `${n}'s own apps (Chrome, Slack, editors, the Taskdesk app and service)`} and do not stop processes of a Taskdesk task that is still working: ask ${n} instead, with what each one uses.
 
 At the end, measure again and report in report_done: what took the space or the load, what you removed or stopped and how much it freed, the numbers before and after, and anything left that ${n} must decide.`;
 

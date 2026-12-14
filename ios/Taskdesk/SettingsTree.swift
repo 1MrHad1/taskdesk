@@ -390,11 +390,10 @@ enum SettingsTree {
         static let onServer = "People on this server" // i18n-ignore
         static let add = "Add a person" // i18n-ignore
         static let name = "Name" // i18n-ignore
-        static let login = "Tailscale login" // i18n-ignore
         static let admin = "Admin" // i18n-ignore
         static let groups = [
             Group(title: onServer, rows: []),
-            Group(title: add, rows: [name, login, admin]),
+            Group(title: add, rows: [name, admin]),
         ]
     }
 

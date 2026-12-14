@@ -167,7 +167,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { section: "places", label: "Tasks on my computer at once", group: "Where new tasks run", words: "limit max maximum unlimited no limit how many tasks parallel computer placement", find: "at once", only: ["server"] }, // i18n-ignore
   { section: "places", label: "Add a phone", group: "Taskdesk network", words: "invite link join code connect add phone qr add a device", find: "Taskdesk network" }, // i18n-ignore
   { section: "places", label: "Add a computer", group: "Taskdesk network", words: "invite link join code connect add computer desktop app add a device", find: "Taskdesk network" }, // i18n-ignore
-  { section: "places", label: "Connection", words: "server connection network address connect disconnect sign out log out switch change tailscale network" }, // i18n-ignore
+  { section: "places", label: "Connection", words: "server connection network address connect disconnect sign out log out switch change network" }, // i18n-ignore
   { section: "places", label: "Address", group: "Connection", words: "server address connect disconnect sign out log out switch change url host" }, // i18n-ignore
   { section: "places", label: "Your servers", group: "Connection", words: "servers saved list switch change another several multiple add remove forget server picker" }, // i18n-ignore
   { section: "places", label: "SSH over the Taskdesk network", words: "ssh port 22 lockdown mesh terminal" }, // i18n-ignore
@@ -258,9 +258,8 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { section: "phone", label: "Connect the phone app", words: "iphone android qr code pair connect scan testflight install", find: "Phone app" }, // i18n-ignore
   // People (People.tsx, admins of a shared server)
   { section: "people", label: "People on this server", words: "people team members users admins list", only: ["mp"] }, // i18n-ignore
-  { section: "people", label: "Add a person", words: "invite new user teammate colleague member invite link join code login tailscale", only: ["mp"] }, // i18n-ignore
+  { section: "people", label: "Add a person", words: "invite new user teammate colleague member invite link join code taskdesk network", only: ["mp"] }, // i18n-ignore
   { section: "people", label: "Name", group: "Add a person", words: "person name new person", only: ["mp"] }, // i18n-ignore
-  { section: "people", label: "Tailscale login", group: "Add a person", words: "login email sign in new person", only: ["mp"] }, // i18n-ignore
   { section: "people", label: "Admin", group: "Add a person", words: "admin new person may manage people accounts", only: ["mp"] }, // i18n-ignore
   // Telegram (Messenger.tsx)
   { section: "telegram", label: "Connect a bot", words: "telegram bot token botfather connect", find: "Connect a bot" }, // i18n-ignore

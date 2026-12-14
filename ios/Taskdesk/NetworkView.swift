@@ -89,12 +89,10 @@ struct NetworkSections: View {
         if let p = store.pairing {
             Section {
                 LabeledContent(tr(N.address), value: p.mesh?.controlHost ?? "\(p.host):\(p.port)")
-                LabeledContent(tr("Connected via"), value: ServerInfo.connectionWord(mesh: p.mesh != nil))
+                LabeledContent(tr("Connected via"), value: tr("Taskdesk network"))
                 LabeledContent(tr("Status"), value: store.offline ? tr("Offline (view only)") : tr("Connected"))
             } header: { Text(tr(N.connection)) } footer: {
-                Text(p.mesh != nil
-                    ? (Host.isServer ? tr("The app reaches the server over the Taskdesk network, through its own connection in the app. Nothing else to keep on.") : tr("The app reaches Taskdesk over the Taskdesk network, through its own connection in the app. Nothing else to keep on."))
-                    : (Host.isServer ? tr("The app reaches the server over Tailscale. Keep Tailscale on, on this {device} and where Taskdesk runs.", ["device": Device.name]) : tr("The app reaches Taskdesk over Tailscale. Keep Tailscale on, on this {device} and where Taskdesk runs.", ["device": Device.name])))
+                Text(Host.isServer ? tr("The app reaches the server over the Taskdesk network, through its own connection in the app. Nothing else to keep on.") : tr("The app reaches Taskdesk over the Taskdesk network, through its own connection in the app. Nothing else to keep on."))
             }
         }
     }
@@ -111,11 +109,7 @@ struct NetworkSections: View {
                     if s.id != current { Haptics.selection(); store.switchServer(s.id) }
                 } label: {
                     HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(labels[i]).foregroundStyle(Palette.ink)
-                            Text(ServerInfo.connectionWord(mesh: s.mesh != nil))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
+                        Text(labels[i]).foregroundStyle(Palette.ink)
                         Spacer()
                         if s.id == current { Image(systemName: "checkmark").foregroundStyle(Palette.live).accessibilityLabel(tr("Current server")) }
                     }
@@ -145,13 +139,9 @@ struct NetworkSections: View {
     /// Taskdesk network: a one-time code for a phone (QR code) or a computer (pasted into the desktop app), as the web's.
     @ViewBuilder private var networkSection: some View {
         Section {
-            if let m = mesh {
-                if m.on {
-                    Button { Task { await add("phone") } } label: { Label(tr(N.addPhone), systemImage: "iphone") }.disabled(busy)
-                    Button { Task { await add("desktop") } } label: { Label(tr(N.addComputer), systemImage: "laptopcomputer") }.disabled(busy)
-                } else {
-                    Text(tr("The Taskdesk network is off on this server. Devices reach it through Tailscale.")).foregroundStyle(.secondary).font(.subheadline)
-                }
+            if mesh != nil {
+                Button { Task { await add("phone") } } label: { Label(tr(N.addPhone), systemImage: "iphone") }.disabled(busy)
+                Button { Task { await add("desktop") } } label: { Label(tr(N.addComputer), systemImage: "laptopcomputer") }.disabled(busy)
             } else {
                 ProgressView()
             }

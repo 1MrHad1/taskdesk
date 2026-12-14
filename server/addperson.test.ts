@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { checkNewPerson, freeId, idFromName, parseAddStatus } from './addperson.ts';
 
-const people = [{ id: 'tim', name: 'Tim', logins: ['tim@example.com'] }, { id: 'ana', name: 'Ana', logins: ['ana@example.com'] }];
+const people = [{ id: 'tim', name: 'Tim' }, { id: 'ana', name: 'Ana' }];
 
 test('idFromName: ASCII id from a name', () => {
   assert.equal(idFromName('Ana Weber'), 'ana-weber');
@@ -34,28 +34,28 @@ test('freeId: numbers a taken or reserved id', () => {
   assert.equal(freeId('company', []), 'company-2');
 });
 
-test('checkNewPerson: a Tailscale server needs a login, a Taskdesk network server makes one', () => {
-  const ts = checkNewPerson({ name: 'Bob Brown', login: 'bob@example.com', admin: true }, people, false, 'abcd1234abcd1234');
-  assert.deepEqual(ts, { ok: true, request: { rid: 'abcd1234abcd1234', id: 'bob-brown', name: 'Bob Brown', login: 'bob@example.com', admin: true, mesh: false } });
-  const mesh = checkNewPerson({ name: 'Bob', login: 'ignored@example.com' }, people, true, 'abcd1234abcd1234');
-  assert.deepEqual(mesh, { ok: true, request: { rid: 'abcd1234abcd1234', id: 'bob', name: 'Bob', login: 'bob@taskdesk.invalid', admin: false, mesh: true } });
+test('checkNewPerson: the login is made from the id; without the Taskdesk network nobody is added', () => {
+  const mesh = checkNewPerson({ name: 'Bob Brown', admin: true }, people, true, 'abcd1234abcd1234');
+  assert.deepEqual(mesh, { ok: true, request: { rid: 'abcd1234abcd1234', id: 'bob-brown', name: 'Bob Brown', login: 'bob-brown@taskdesk.invalid', admin: true, mesh: true } });
+  // A login typed by the client (the old Tailscale field) is never used.
+  const typed = checkNewPerson({ name: 'Bob', login: 'bob@example.com' } as never, people, true, 'abcd1234abcd1234');
+  assert.equal(typed.ok && typed.request.login, 'bob@taskdesk.invalid');
+  const none = checkNewPerson({ name: 'Bob' }, people, false, 'abcd1234abcd1234');
+  assert.equal(none.ok, false);
+  assert.match((none as { error: string }).error, /Taskdesk network/);
 });
 
 test('checkNewPerson: says what to change', () => {
-  const bad = (input: Parameters<typeof checkNewPerson>[0], mesh = false) => {
-    const r = checkNewPerson(input, people, mesh, 'abcd1234abcd1234');
+  const bad = (input: Parameters<typeof checkNewPerson>[0]) => {
+    const r = checkNewPerson(input, people, true, 'abcd1234abcd1234');
     assert.equal(r.ok, false);
     return (r as { error: string }).error;
   };
   assert.match(bad({ name: '' }), /name/);
-  assert.match(bad({ name: '-rf', login: 'x@example.com' }), /dash/);
-  assert.match(bad({ name: 'Tim', login: 'x@example.com' }), /name/);
-  assert.match(bad({ name: '李雷', login: 'x@example.com' }), /letter/);
-  assert.match(bad({ name: 'Bob' }), /Tailscale login/);
-  assert.match(bad({ name: 'Bob', login: 'no at sign' }), /Tailscale login/);
-  assert.match(bad({ name: 'Bob', login: '-x@example.com' }), /Tailscale login/);
-  assert.match(bad({ name: 'Bob', login: 'ANA@example.com' }), /already/);
-  assert.match(bad({ name: 'Admin', login: 'a@example.com' }), /reserved/);
+  assert.match(bad({ name: '-rf' }), /dash/);
+  assert.match(bad({ name: 'Tim' }), /name/);
+  assert.match(bad({ name: '李雷' }), /letter/);
+  assert.match(bad({ name: 'Admin' }), /reserved/);
 });
 
 test('parseAddStatus: keeps only what it can trust', () => {
@@ -81,7 +81,7 @@ function run(req: unknown, opts: { mesh?: boolean; addFails?: boolean; people?: 
   const data = path.join(dir, 'data');
   const state = path.join(dir, 'state');
   fs.mkdirSync(path.join(data, 'people'), { recursive: true });
-  fs.writeFileSync(path.join(data, 'people.json'), JSON.stringify(opts.people ?? { people: [{ id: 'tim', name: 'Tim', logins: ['tim@example.com'], admin: true }] }));
+  fs.writeFileSync(path.join(data, 'people.json'), JSON.stringify(opts.people ?? { people: [{ id: 'tim', name: 'Tim', admin: true }] }));
   const stub = (name: string, body: string) => {
     const f = path.join(dir, name);
     fs.writeFileSync(f, `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
@@ -91,7 +91,7 @@ function run(req: unknown, opts: { mesh?: boolean; addFails?: boolean; people?: 
   const install = stub('install.sh', `echo "install MP=$TASKDESK_MULTIPLAYER" >> "${dir}/calls"`);
   const mesh = stub('mesh.sh', 'echo "noise"; echo "taskdesk://join?control=https%3A%2F%2Fx.example&target=a%3A80&key=k1"');
   const env = path.join(dir, 'env');
-  fs.writeFileSync(env, opts.mesh ? 'TASKDESK_MESH_CONTROL=https://x.example\n' : 'OTHER=1\n');
+  fs.writeFileSync(env, opts.mesh === false ? 'OTHER=1\n' : 'TASKDESK_MESH_CONTROL=https://x.example\n');
   fs.writeFileSync(path.join(data, 'people', 'request.json'), typeof req === 'string' ? req : JSON.stringify(req));
   const r = spawnSync('bash', [SCRIPT, data], {
     encoding: 'utf8',
@@ -101,23 +101,16 @@ function run(req: unknown, opts: { mesh?: boolean; addFails?: boolean; people?: 
   const status = fs.existsSync(path.join(state, 'status.json')) ? JSON.parse(read(path.join(state, 'status.json'))) : null;
   return { r, status, calls: read(path.join(dir, 'calls')), requestLeft: fs.existsSync(path.join(data, 'people', 'request.json')) };
 }
-const REQ = { rid: 'abcd1234abcd1234', id: 'bob', name: 'Bob Brown', login: 'bob@example.com', admin: true, mesh: false };
+const REQ = { rid: 'abcd1234abcd1234', id: 'bob', name: 'Bob Brown', login: 'bob@taskdesk.invalid', admin: true, mesh: true };
 
-test('people-request.sh: adds the person, runs install-server.sh, deletes the request', { skip: noTools }, () => {
+test('people-request.sh: adds the person, runs install-server.sh, deletes the request, carries the invite link', { skip: noTools }, () => {
   const { r, status, calls, requestLeft } = run(REQ);
   assert.equal(r.status, 0, r.stderr + r.stdout);
   assert.equal(requestLeft, false);
-  assert.match(calls, /added bob --login bob@example.com --name Bob Brown --admin/);
+  assert.match(calls, /added bob --login bob@taskdesk.invalid --name Bob Brown --admin/);
   assert.match(calls, /install MP=1/);
   assert.equal(status.state, 'done');
   assert.equal(status.id, 'bob');
-  assert.equal(status.code, undefined);
-});
-
-test('people-request.sh: on a Taskdesk network server the status carries the invite link', { skip: noTools }, () => {
-  const { r, status } = run({ ...REQ, login: 'bob@taskdesk.invalid', mesh: true, admin: false }, { mesh: true });
-  assert.equal(r.status, 0, r.stderr + r.stdout);
-  assert.equal(status.state, 'done');
   assert.equal(status.code, 'taskdesk://join?control=https%3A%2F%2Fx.example&target=a%3A80&key=k1');
 });
 
@@ -142,15 +135,14 @@ test('people-request.sh: refuses requests that are odd, wrong for the server or 
   refused({ ...REQ, id: 'admin' }, {}, /reserved/);
   refused({ ...REQ, name: '--sudo' }, {}, /valid name/);
   refused({ ...REQ, name: 'Bob\nBrown' }, {}, /valid name/);
-  refused({ ...REQ, login: '-x@example.com' }, {}, /valid login/);
-  refused({ ...REQ, login: 'a b@example.com' }, {}, /valid login/);
+  refused({ ...REQ, login: '-x@taskdesk.invalid' }, {}, /valid login|login is bob@taskdesk\.invalid/);
+  refused({ ...REQ, login: 'a b@taskdesk.invalid' }, {}, /valid login|login is bob@taskdesk\.invalid/);
   refused({ ...REQ, admin: 'yes' }, {}, /admin flag/);
   refused({ ...REQ, rid: '../../x' }, {}, /valid id/);
-  refused({ ...REQ, mesh: true, login: 'bob@taskdesk.invalid' }, {}, /network changed/);
-  refused({ ...REQ, login: 'bob@example.com' }, { mesh: true }, /network changed/);
-  refused({ ...REQ, mesh: true, login: 'someone@taskdesk.invalid' }, { mesh: true }, /login is bob@taskdesk\.invalid/);
-  refused({ ...REQ, id: 'tim' }, {}, /already/);
-  refused({ ...REQ, login: 'TIM@example.com' }, {}, /already/);
+  refused(REQ, { mesh: false }, /network/);
+  refused({ ...REQ, mesh: false, login: 'bob@example.com' }, {}, /network/);
+  refused({ ...REQ, login: 'someone@taskdesk.invalid' }, {}, /login is bob@taskdesk\.invalid/);
+  refused({ ...REQ, id: 'tim', login: 'tim@taskdesk.invalid' }, {}, /already/);
 });
 
 test('people-request.sh: nothing happens without a request file or with junk', { skip: noTools }, () => {

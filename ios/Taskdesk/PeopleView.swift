@@ -6,7 +6,7 @@ import SwiftUI
 /// GET/POST /api/people-admin, admins only, never agents.
 
 struct PeopleAdmin: Decodable, Equatable {
-    struct Person: Decodable, Equatable, Identifiable { var id: String; var name: String; var admin: Bool; var login: String }
+    struct Person: Decodable, Equatable, Identifiable { var id: String; var name: String; var admin: Bool }
     struct Status: Decodable, Equatable {
         var installed: Bool
         var rid: String?
@@ -25,9 +25,8 @@ private struct PersonAdded: Decodable { var rid: String }
 extension API {
     func peopleAdmin() async throws -> PeopleAdmin { try JSONDecoder().decode(PeopleAdmin.self, from: await send("/api/people-admin", timeout: 20)) }
     /// The request id to wait for.
-    func addPerson(name: String, login: String?, admin: Bool) async throws -> String {
-        var b: [String: Any] = ["name": name, "admin": admin]
-        if let login { b["login"] = login }
+    func addPerson(name: String, admin: Bool) async throws -> String {
+        let b: [String: Any] = ["name": name, "admin": admin]
         return try JSONDecoder().decode(PersonAdded.self, from: await send("/api/people-admin", method: "POST", body: b, timeout: 30)).rid
     }
 }
@@ -37,7 +36,6 @@ struct PeopleView: View {
     @State private var data: PeopleAdmin?
     @State private var error: String?
     @State private var name = ""
-    @State private var login = ""
     @State private var admin = false
     @State private var busy = false
     @State private var waiting: String?
@@ -70,8 +68,6 @@ struct PeopleView: View {
                             Spacer()
                             ShareLink(item: code) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel(tr("Share"))
                         }
-                    } else {
-                        Text(tr("They open this server with their Tailscale login and see their own Taskdesk.")).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -85,10 +81,7 @@ struct PeopleView: View {
                 if let data {
                     ForEach(data.people) { p in
                         HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(p.name)
-                                if !data.mesh { Text(p.login).font(.caption).foregroundStyle(.secondary) }
-                            }
+                            Text(p.name)
                             Spacer()
                             if p.admin { Text(tr("admin")).foregroundStyle(.secondary) }
                         }
@@ -100,9 +93,6 @@ struct PeopleView: View {
             Section {
                 TextField(tr(P.name), text: Binding(get: { name }, set: { name = String($0.prefix(40)) }))
                     .autocorrectionDisabled().disabled(busy)
-                if let data, !data.mesh {
-                    TextField(tr(P.login), text: $login).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(busy)
-                }
                 VStack(alignment: .leading, spacing: 2) {
                     Toggle(tr(P.admin), isOn: $admin).tint(Palette.live).disabled(busy)
                     Text(tr("May add people, manage accounts and see other people's tasks")).font(.caption).foregroundStyle(.secondary)
@@ -112,7 +102,7 @@ struct PeopleView: View {
                 }
                 Button(tr("Add person")) { Task { await add() } }.disabled(!canAdd)
             } header: { Text(tr(P.add)) } footer: {
-                Text(data?.mesh == true ? tr("They connect with a one-time invite link. No account of theirs is needed.") : tr("They sign in with their own Tailscale login."))
+                Text(tr("They connect with a one-time invite link. No account of theirs is needed."))
             }
         }
         .navigationTitle(tr(SettingsTree.entry("people").key))
@@ -124,7 +114,7 @@ struct PeopleView: View {
 
     private var canAdd: Bool {
         guard let data else { return false }
-        return data.status.installed && !name.trimmingCharacters(in: .whitespaces).isEmpty && (data.mesh || !login.trimmingCharacters(in: .whitespaces).isEmpty) && !busy
+        return data.status.installed && !name.trimmingCharacters(in: .whitespaces).isEmpty && !busy
     }
 
     private func load() async {
@@ -150,14 +140,13 @@ struct PeopleView: View {
     }
 
     private func add() async {
-        guard let api = store.api, let data else { return }
+        guard let api = store.api, data != nil else { return }
         error = nil
         shown = nil
         busy = true
         do {
-            waiting = try await api.addPerson(name: name.trimmingCharacters(in: .whitespaces), login: data.mesh ? nil : login.trimmingCharacters(in: .whitespaces), admin: admin)
+            waiting = try await api.addPerson(name: name.trimmingCharacters(in: .whitespaces), admin: admin)
             name = ""
-            login = ""
             admin = false
         } catch {
             self.error = error.localizedDescription

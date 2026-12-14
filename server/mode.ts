@@ -37,7 +37,7 @@ export const desktopService = () => !server && !!process.env.TASKDESK_DESKTOP;
 export const hubName = () => (server ? os.hostname() : 'This computer');
 
 /** Extra Host names the API and the web UI answer to in server mode (TASKDESK_PUBLIC_HOSTS, comma list),
- * for example the tailnet name that `tailscale serve` forwards. Empty on the Mac. */
+ * for example the server's own https name behind a reverse proxy. Empty on the Mac. */
 export function publicHosts(): string[] {
   if (!server) return [];
   return (process.env.TASKDESK_PUBLIC_HOSTS ?? '')

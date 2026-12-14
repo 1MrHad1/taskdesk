@@ -20,7 +20,7 @@ after(() => {
 test("the phone's web view opens a task's files without the bearer token; the API still needs it", async () => {
   const url = previewUrlFor({ id: 't', cwd: work }, 'page.html');
   let apiCalls = 0;
-  const server = http.createServer(mobileHandler(async () => void apiCalls++, () => {}, async () => undefined));
+  const server = http.createServer(mobileHandler(async () => void apiCalls++, () => {}));
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   try {

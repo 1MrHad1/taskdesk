@@ -1083,7 +1083,7 @@ internal fun WebhooksPage(call: SettingsCall, offline: Boolean, onBack: () -> Un
         }
     }
     ColumnPage(tr(SettingsTree.section("webhooks").key), onBack) {
-        if (privateBase) NoteRow(Note(false, tr("This address is reachable only on your private network (the Taskdesk network or a tailnet), so CI, Sentry or a form on the internet cannot reach it. Put a reverse proxy with a public name in front of Taskdesk and add that name to TASKDESK_PUBLIC_HOSTS; the URLs then use it.")))
+        if (privateBase) NoteRow(Note(false, tr("This address is reachable only on your private network (the Taskdesk network), so CI, Sentry or a form on the internet cannot reach it. Put a reverse proxy with a public name in front of Taskdesk and add that name to TASKDESK_PUBLIC_HOSTS; the URLs then use it.")))
         NoteRow(note)
         created?.let { (n, url) ->
             Head(tr(W.NEW_URL))
@@ -1318,7 +1318,7 @@ internal fun AgentBrowserPage(call: SettingsCall, admin: Boolean, offline: Boole
 
 /**
  * Settings › Team (admins of a shared server; web PeoplePage): the people on this server, and adding a person (a root
- * unit makes their Linux user; the page waits, then shows their one-time invite link on a Taskdesk network server).
+ * unit makes their Linux user; the page waits, then shows their one-time invite link to the Taskdesk network).
  */
 @Composable
 internal fun PeoplePage(call: SettingsCall, offline: Boolean, onBack: () -> Unit) {
@@ -1329,7 +1329,6 @@ internal fun PeoplePage(call: SettingsCall, offline: Boolean, onBack: () -> Unit
     var error by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf<Note?>(null) }
     var name by remember { mutableStateOf("") }
-    var login by remember { mutableStateOf("") }
     var admin by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var waiting by remember { mutableStateOf<String?>(null) }
@@ -1347,12 +1346,12 @@ internal fun PeoplePage(call: SettingsCall, offline: Boolean, onBack: () -> Unit
     LaunchedEffect(busy) { while (busy) { delay(2500); load() } }
     val d = data
     val st = d?.status
-    val canAdd = d != null && st?.installed != false && name.isNotBlank() && (d.mesh || login.isNotBlank()) && !busy && !offline
+    val canAdd = d != null && st?.installed != false && name.isNotBlank() && !busy && !offline
     fun add() {
         error = null; shown = null; busy = true
         scope.launch {
-            runCatching { call.send<PersonAdded>("/api/people-admin", buildMap { put("name", name); if (d?.mesh != true) put("login", login); put("admin", admin) }) }
-                .onSuccess { waiting = it.rid; name = ""; login = ""; admin = false }
+            runCatching { call.send<PersonAdded>("/api/people-admin", mapOf("name" to name, "admin" to admin)) }
+                .onSuccess { waiting = it.rid; name = ""; admin = false }
                 .onFailure { error = it.message; busy = false }
         }
     }
@@ -1366,18 +1365,17 @@ internal fun PeoplePage(call: SettingsCall, offline: Boolean, onBack: () -> Unit
             if (code != null) {
                 SetFoot(tr("Send this invite link to {name} (valid once, for 30 minutes). They paste it into the Taskdesk desktop app on their computer. Keep it private: whoever uses it acts as {name}.", "name" to n))
                 CodeBox(code) { clip.setText(AnnotatedString(code)); note = Note(true, tr("Code copied")) }
-            } else SetFoot(tr("They open this server with their Tailscale login and see their own Taskdesk."))
+            }
         }
         if (st?.state == "failed" && !busy) NoteRow(Note(false, tr("{name} could not be added.", "name" to (st.name ?: "")) + (st.message?.let { "\n$it" } ?: "")))
 
         Head(tr(P.ON_SERVER))
         if (d == null) Plain(tr("Loading…"))
-        d?.let { dd -> dd.people.forEach { p: AdminPerson -> InfoRow(p.name + (if (dd.mesh) "" else " · ${p.login}"), if (p.admin) tr("admin") else "") } }
+        d?.people?.forEach { p: AdminPerson -> InfoRow(p.name, if (p.admin) tr("admin") else "") }
 
         Head(tr(P.ADD))
-        SetFoot(if (d?.mesh == true) tr("They connect with a one-time invite link. No account of theirs is needed.") else tr("They sign in with their own Tailscale login."))
+        SetFoot(tr("They connect with a one-time invite link. No account of theirs is needed."))
         Field(name, { name = it.take(40) }, tr(P.NAME), enabled = !busy, onDone = { if (canAdd) add() })
-        if (d != null && !d.mesh) Field(login, { login = it }, tr(P.LOGIN), "name@example.com", enabled = !busy, keyboard = KeyboardType.Email, onDone = { if (canAdd) add() })
         SwitchRow(tr(P.ADMIN), tr("May add people, manage accounts and see other people's tasks"), admin, !busy) { admin = it }
         if (busy) SetFoot(tr("Setting up {name}… this takes a minute, and Taskdesk restarts once.", "name" to (st?.name ?: tr("the person"))))
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {

@@ -6,14 +6,15 @@
 //   here. A path unit (deploy/taskdesk-people.path) starts deploy/taskdesk-people.service, which runs
 //   scripts/server/people-request.sh as root: it reads the file without following a link, checks every field again with
 //   its own rules, runs scripts/add-person.sh, then install-server.sh (the new person's home must be writable for the
-//   service, which restarts once) and, on a Taskdesk network server, makes the person's first invite link.
+//   service, which restarts once) and makes the person's first invite link to the Taskdesk network.
 // - the state, written by that script into /var/lib/taskdesk-people/status.json (root-owned, readable here): running,
-//   done (with the invite link on a Taskdesk network server) or failed (with the last lines of what went wrong).
+//   done (with the invite link) or failed (with the last lines of what went wrong).
 //
 // Who: an admin's own click (never an agent). The invite link is for the new person's first device: valid 30 minutes.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spellLetters } from '../kit/lib/letters.mjs';
+import { meshLogin } from './mesh.ts';
 import { cleanName, nameFree, type PersonId } from './people.ts';
 import { DATA_DIR } from './store.ts';
 
@@ -24,10 +25,8 @@ export const REQUEST_FILE = path.join(PEOPLE_DIR, 'request.json');
 /** Ids nobody takes: they are words Taskdesk itself uses for something else. */
 export const RESERVED_IDS = ['company', 'agent', 'all', 'me', 'owner', 'nobody', 'system', 'taskdesk', 'admin'];
 const ID = /^[a-z][a-z0-9-]{0,29}$/;
-// A Tailscale login: the same rule as people.ts, and no leading dash (it follows `--login` as a value).
-const LOGIN = /^[^\s,\u0000-\u001f\u007f-][^\s,\u0000-\u001f\u007f]*@[^\s,\u0000-\u001f\u007f]+$/;
 
-export type NewPerson = { name: string; login?: string; admin?: boolean };
+export type NewPerson = { name: string; admin?: boolean };
 export type PersonRequest = { rid: string; id: PersonId; name: string; login: string; admin: boolean; mesh: boolean };
 
 /** A display name as an id: ASCII letters and digits, dashes between words, starting with a letter. '' when nothing is left. Pure. */
@@ -54,16 +53,17 @@ export function freeId(base: string, taken: string[]): string {
 }
 
 /**
- * The request for a new person, or a sentence that says what to change. `mesh`: a Taskdesk network server, where a
- * person's login is made from their id (`<id>@taskdesk.invalid`) and they join with a code; on a Tailscale server the
- * person's own Tailscale login is needed. Pure.
+ * The request for a new person, or a sentence that says what to change. `mesh`: the Taskdesk network is set up on this
+ * server, the only way people reach it: the person's login is made from their id (`<id>@taskdesk.invalid`) and they
+ * join with a code. Without it nobody could sign in, so nobody is added. Pure.
  */
 export function checkNewPerson(
   input: NewPerson,
-  existing: { id: string; name: string; logins?: string[] }[],
+  existing: { id: string; name: string }[],
   mesh: boolean,
   rid: string,
 ): { ok: true; request: PersonRequest } | { ok: false; error: string } {
+  if (!mesh) return { ok: false, error: 'Set up the Taskdesk network on this server first: people join it with a code.' };
   const name = cleanName(input.name);
   if (!name) return { ok: false, error: 'Write the name of the person.' };
   if (/^-/.test(name)) return { ok: false, error: 'The name cannot start with a dash.' };
@@ -72,16 +72,7 @@ export function checkNewPerson(
   if (!base) return { ok: false, error: 'The name needs at least one letter (a to z).' };
   const id = freeId(base, existing.map((p) => p.id));
   if (!id || !ID.test(id)) return { ok: false, error: 'Taskdesk could not make an id from this name. Use a simpler name.' };
-  let login: string;
-  if (mesh) {
-    login = `${id}@taskdesk.invalid`;
-  } else {
-    login = String(input.login ?? '').trim();
-    if (!LOGIN.test(login) || login.length > 200) return { ok: false, error: "Write the person's Tailscale login, like name@example.com." };
-    const taken = existing.some((p) => (p.logins ?? []).some((l) => l.toLowerCase() === login.toLowerCase()));
-    if (taken) return { ok: false, error: 'Another person already signs in with this login.' };
-  }
-  return { ok: true, request: { rid, id, name, login, admin: input.admin === true, mesh } };
+  return { ok: true, request: { rid, id, name, login: meshLogin(id), admin: input.admin === true, mesh } };
 }
 
 export type AddState = 'running' | 'done' | 'failed';
@@ -92,7 +83,7 @@ export type AddStatus = {
   state?: AddState;
   id?: string;
   name?: string;
-  /** A one-time invite link for the person's first device (Taskdesk network servers only). */
+  /** A one-time invite link for the person's first device. */
   code?: string;
   /** What went wrong (the last lines of the run) or a short note. */
   message?: string;

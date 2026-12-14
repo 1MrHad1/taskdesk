@@ -1,5 +1,5 @@
 // The Mac channel end to end in one process: the Mac's end (macagent.ts) connects to the server's end
-// (macchannel.ts) over a unix socket like the one `tailscale serve` forwards to, with a fake `tailscale whois`.
+// (macchannel.ts) over a unix socket like the one the network node's serve forwards to, with a fake whois.
 // Pairing needs the person's OK; a card command runs on the Mac after the click and its output reaches the agent;
 // approved while the Mac is away, it runs when the Mac is back; other devices are refused; everything is logged.
 import { test, after } from 'node:test';
@@ -41,21 +41,21 @@ const store = await import('./store.ts');
 
 // Which device each forwarded address is.
 const devices: Record<string, { node: { id: string; name: string }; os: string; login: string }> = {
-  '100.64.0.201': { node: { id: 'nMac', name: 'anns-mac' }, os: 'macOS', login: 'ann@example.com' },
-  '100.64.0.202': { node: { id: 'nBox', name: 'myserver' }, os: 'linux', login: 'ann@example.com' },
-  '100.64.0.203': { node: { id: 'nBob', name: 'bobs-mac' }, os: 'macOS', login: 'bob@example.com' },
+  '100.64.0.201': { node: { id: 'nMac', name: 'anns-mac' }, os: 'macOS', login: 'ann@taskdesk.invalid' },
+  '100.64.0.202': { node: { id: 'nBox', name: 'myserver' }, os: 'linux', login: 'ann@taskdesk.invalid' },
+  '100.64.0.203': { node: { id: 'nBob', name: 'bobs-mac' }, os: 'macOS', login: 'bob@taskdesk.invalid' },
 };
 mc.setWhois(async (ip) => devices[ip] ?? null);
 // This server's own node: it never pairs as anyone's computer (a Linux node like a Linux desktop).
 mc.setSelfNode(async () => 'nBox');
 let from = '100.64.0.201';
-let login = 'ann@example.com';
+let login = 'ann@taskdesk.invalid';
 const { markSocketConn } = await import('./routes/router.ts');
 const server = http.createServer((_q, r) => r.end());
-// Like TASKDESK_SOCKET, the socket `tailscale serve` forwards to.
+// Like TASKDESK_SOCKET, the socket the network node's serve forwards to.
 server.on('connection', markSocketConn);
 server.on('upgrade', (req, socket, head) => {
-  // What `tailscale serve` adds.
+  // What the node's serve adds.
   req.headers['x-forwarded-for'] = from;
   const p = login.split('@')[0];
   void mc.handleMacUpgrade(req, socket, head, { person: p, actor: { kind: 'person', person: p } });
@@ -309,9 +309,9 @@ test('queued while the Mac is away, it still runs when a message answered its ca
 
 test('the server itself, another person’s Mac and an unknown device are refused', async () => {
   for (const [ip, who] of [
-    ['100.64.0.202', 'ann@example.com'],
-    ['100.64.0.203', 'ann@example.com'],
-    ['100.64.0.209', 'ann@example.com'],
+    ['100.64.0.202', 'ann@taskdesk.invalid'],
+    ['100.64.0.203', 'ann@taskdesk.invalid'],
+    ['100.64.0.209', 'ann@taskdesk.invalid'],
   ] as const) {
     from = ip;
     login = who;
@@ -325,7 +325,7 @@ test('the server itself, another person’s Mac and an unknown device are refuse
     assert.notEqual(res, 101, `${ip} must not connect`);
   }
   from = '100.64.0.201';
-  login = 'ann@example.com';
+  login = 'ann@taskdesk.invalid';
 });
 
 test('run_on_mac: setting off (default) shows a card; Always turns it on; then it runs at once', async () => {
@@ -506,7 +506,7 @@ test('every message the Mac\'s website-logins end sends by itself reaches the se
 });
 
 test('a second Mac pairs next to the first; both stay paired, the first stays the default; Refuse keeps one quiet; Forget per Mac', async () => {
-  devices['100.64.0.204'] = { node: { id: 'nAir', name: 'anns-air' }, os: 'macOS', login: 'ann@example.com' };
+  devices['100.64.0.204'] = { node: { id: 'nAir', name: 'anns-air' }, os: 'macOS', login: 'ann@taskdesk.invalid' };
   const reconnectFrom = async (ip: string) => {
     agent.stopMacAgent();
     await until('agent stopped', () => agent.macAgentStatus().state === 'off');
@@ -562,7 +562,7 @@ test('a computer that joined with the person\'s own code pairs at once and takes
   mc.setPairingAskedForTest((_p, node) => asked.push(node.id));
   let own = true;
   mc.setOwnJoinForTest(async (p, id) => own && p === 'ann' && id === '9');
-  devices['100.64.0.205'] = { node: { id: '9', name: 'anns-mac-2' }, os: 'macOS', login: 'ann@example.com' };
+  devices['100.64.0.205'] = { node: { id: '9', name: 'anns-mac-2' }, os: 'macOS', login: 'ann@taskdesk.invalid' };
   const reconnectFrom = async (ip: string) => {
     agent.stopMacAgent();
     await until('agent stopped', () => agent.macAgentStatus().state === 'off');
@@ -622,7 +622,7 @@ test('the first computer of a new server, joined with the person\'s setup code, 
   mc.setPairingAskedForTest((_p, node) => asked.push(node.id));
   // Only this node joined with ann's own code (mesh.ts joinedWithOwnCode; the setup code root made counts, mesh.test.ts).
   mc.setOwnJoinForTest(async (p, id) => p === 'ann' && id === '17');
-  devices['100.64.0.217'] = { node: { id: '17', name: 'anns-macbook-air' }, os: 'macOS', login: 'ann@example.com' };
+  devices['100.64.0.217'] = { node: { id: '17', name: 'anns-macbook-air' }, os: 'macOS', login: 'ann@taskdesk.invalid' };
   agent.stopMacAgent();
   mc.unpair('ann');
   try {
@@ -655,7 +655,7 @@ test('one computer under two names', () => {
 
 test('a private session on the Mac gets a login of the server; what its Mac reports moves only its own next picks', async () => {
   from = '100.64.0.201';
-  login = 'ann@example.com';
+  login = 'ann@taskdesk.invalid';
   agent.startMacAgent();
   await until('hello', () => mc.macStatus('ann').pending?.id === 'nMac' || mc.macConnected('ann'));
   if (!mc.macConnected('ann')) mc.answerPairing('ann', true);

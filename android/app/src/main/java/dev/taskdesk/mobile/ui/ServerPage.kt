@@ -336,7 +336,6 @@ internal fun LazyListScope.networkBlocks(
     val m = b.mesh
     when {
         m == null -> item { CircularProgressIndicator(Modifier.padding(16.dp).size(20.dp), strokeWidth = 2.dp) }
-        !m.on -> item { Foot(tr("The Taskdesk network is off on this server. Devices reach it through Tailscale.")) }
         else -> item {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { b.add("phone") }, enabled = !b.busy, modifier = Modifier.weight(1f)) { Text(tr(n.ADD_PHONE)) }
@@ -385,15 +384,14 @@ internal fun LazyListScope.networkBlocks(
         servers.entries.forEach { e -> item(key = "server:" + e.id) { ServerRow(e, e.id == servers.current, onSwitch = { servers.onSwitch(e.id) }, onRemove = { b.removing = e }) } }
         item { SettingsRow(tr("Add server")) { servers.onAdd() } }
     }
-    item { InfoRow(tr("Connected via"), ServerInfo.connectionWord(pairing.mesh != null)) }
+    item { InfoRow(tr("Connected via"), tr("Taskdesk network")) }
     item { InfoRow(tr("Status"), if (offline) tr("Offline (view only)") else tr("Connected")) }
     val more = (servers?.entries?.size ?: 0) > 1
     item { SettingsRow(if (isServer) tr("Disconnect from the server") else tr("Disconnect from Taskdesk"), danger = true, chevron = false) { b.disconnecting = true } }
     item {
         SetFoot(
             listOf(
-                if (pairing.mesh != null) tr("Reached over the Taskdesk network, through the app's own connection.")
-                else tr("Reached over Tailscale: keep it on, on this phone and where Taskdesk runs."),
+                tr("Reached over the Taskdesk network, through the app's own connection."),
                 if (more) tr("Tap a server to switch to it. Disconnect: this phone forgets this server and goes on with the next one.")
                 else tr("Disconnect: this phone forgets it. Your tasks stay where they are."),
             ).joinToString(" "),

@@ -8,7 +8,7 @@ import { privateMacServers, privateMode, privateServers, reachesServer, refusePr
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'td-private-home-'));
 const withServer = fs.mkdtempSync(path.join(os.tmpdir(), 'td-private-srv-'));
 fs.mkdirSync(path.join(withServer, 'Library/Application Support/Taskdesk'), { recursive: true });
-fs.writeFileSync(path.join(withServer, 'Library/Application Support/Taskdesk/server.json'), JSON.stringify({ url: 'https://myserver.tailxxxx.ts.net' }));
+fs.writeFileSync(path.join(withServer, 'Library/Application Support/Taskdesk/server.json'), JSON.stringify({ url: 'https://td.example.com' }));
 test.after(() => {
   fs.rmSync(home, { recursive: true, force: true });
   fs.rmSync(withServer, { recursive: true, force: true });
@@ -24,15 +24,15 @@ test('private mode: only on a Mac that has a server set up', () => {
 });
 
 test('connectors that reach the server are left out', () => {
-  const host = 'myserver.tailxxxx.ts.net';
-  assert.equal(reachesServer({ type: 'http', url: 'http://myserver.tailxxxx.ts.net:7391/u/alice/mcp/linear', headersHelper: 'taskdesk headers linear' }, host), true);
-  assert.equal(reachesServer({ type: 'http', url: 'http://100.64.0.12:7391/u/alice/mcp/slack' }, host), true, 'a Tailscale address');
+  const host = 'td.example.com';
+  assert.equal(reachesServer({ type: 'http', url: 'http://td.example.com:7391/u/alice/mcp/linear', headersHelper: 'taskdesk headers linear' }, host), true);
+  assert.equal(reachesServer({ type: 'http', url: 'http://100.64.0.12:7391/u/alice/mcp/slack' }, host), true, 'a Taskdesk network address');
   assert.equal(reachesServer({ type: 'http', url: 'https://other.example/mcp', headersHelper: '/Users/x/.taskdesk/app/kit/bin/taskdesk headers notion' }, host), true, 'the gateway key');
   assert.equal(reachesServer({ type: 'stdio', command: 'taskdesk', args: ['gateway', 'connect', 'x'] }, host), true);
   assert.equal(reachesServer({ type: 'http', url: 'https://mcp.example.com/mcp' }, host), false, 'a service of its own');
   assert.equal(reachesServer({ command: 'npx', args: ['chrome-devtools-mcp@latest'] }, host), false, 'runs on this Mac');
   assert.equal(reachesServer({ type: 'http', url: 'not a url' }, host), true);
-  const { kept, dropped } = privateServers({ linear: { type: 'http', url: 'http://myserver.tailxxxx.ts.net:7391/u/j/mcp/linear' }, 'chrome-devtools': { command: 'npx' } }, host);
+  const { kept, dropped } = privateServers({ linear: { type: 'http', url: 'http://td.example.com:7391/u/j/mcp/linear' }, 'chrome-devtools': { command: 'npx' } }, host);
   assert.deepEqual(Object.keys(kept), ['chrome-devtools']);
   assert.deepEqual(dropped, ['linear']);
 });
@@ -87,7 +87,7 @@ test('a server on the Taskdesk network: the Mac app\'s proxy is the server, its 
     const secret = 'ab'.repeat(32);
     fs.writeFileSync(path.join(dir, 'mesh-live.json'), JSON.stringify({ url: 'http://127.0.0.1:31234', secret }));
     assert.deepEqual(meshHeaders('http://127.0.0.1:31234', h), { 'X-Taskdesk-Net': secret });
-    assert.deepEqual(meshHeaders('https://myserver.tailxxxx.ts.net', h), {}, 'only for the proxy');
+    assert.deepEqual(meshHeaders('https://td.example.com', h), {}, 'only for the proxy');
   } finally {
     fs.rmSync(h, { recursive: true, force: true });
   }
