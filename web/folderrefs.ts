@@ -2,6 +2,8 @@
 // the other folders; a pick puts "@<path>/" into the text at the cursor, where the agent reads it as a path.
 // Subfolders are relative to the task's folder (the agent's working folder), other folders are full paths with ~ for
 // the home folder. Pure, tested in folderrefs.test.ts; the picker is FolderRefPicker in FolderRef.tsx.
+import { fold as foldTurkish } from './find.ts';
+import { fold as foldAccents } from './langsearch.ts';
 
 /** Where an "@" just typed starts a folder reference: the index of the "@" when it stands right before `caret` at
  *  the start of the text or after a space or line break, else -1 (an e-mail address or "a@b" opens nothing). */
@@ -27,15 +29,11 @@ export function insertFolder(text: string, from: number, to: number, label: stri
   return { text: out, caret: before.length + lead.length + label.length + (tail ? 1 : 0) };
 }
 
-/** Lower case without accents and with the Turkish İ/ı as "i", so a folder is found by the name typed in plain
- *  letters: "calisma" finds "Çalışma", "cafe" finds "Café". Not `fold` from find.ts, which keeps the length so
- *  ⌘F's match offsets stay right and so cannot drop combining marks; here only whether the path contains the
- *  word matters, so it can. */
-const fold = (s: string) => s.replace(/[İı]/g, 'i').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-
 /** Folders that fit a search: every word of `q` must be in the path; the ones whose last part starts with the
  *  search come first, then shallow ones; the order stays otherwise. */
 export function matchFolders(paths: string[], q: string, max = 60): string[] {
+  // A name typed in plain letters finds it: "calisma" finds "Çalışma", "cafe" finds "Café".
+  const fold = (s: string) => foldAccents(foldTurkish(s));
   const words = fold(q).split(/[\s/]+/).filter(Boolean);
   if (!words.length) return paths.slice(0, max);
   const last = words[words.length - 1];

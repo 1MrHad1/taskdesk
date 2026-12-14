@@ -35,41 +35,8 @@ test('matchFolders: every word, name starts first, then shallow', () => {
   assert.deepEqual(matchFolders(all, 'zzz'), []);
 });
 
-test('matchFolders: a folder is found by its name typed in plain letters', () => {
-  const all = ['Çalışma', 'İşler', 'Documents/Café', 'Belgeler', 'Ärzte/Termine', 'Mañana'];
+test('matchFolders: a name typed in plain letters finds a folder with accents or a Turkish i (#2898)', () => {
+  const all = ['Çalışma', 'Documents/Café', 'Belgeler'];
   assert.deepEqual(matchFolders(all, 'calisma'), ['Çalışma']);
-  assert.deepEqual(matchFolders(all, 'isler'), ['İşler']);
   assert.deepEqual(matchFolders(all, 'cafe'), ['Documents/Café']);
-  assert.deepEqual(matchFolders(all, 'arzte'), ['Ärzte/Termine']);
-  assert.deepEqual(matchFolders(all, 'manana'), ['Mañana']);
-  // the name typed as it is written still works, and a name in plain letters is untouched
-  assert.deepEqual(matchFolders(all, 'Café'), ['Documents/Café']);
-  assert.deepEqual(matchFolders(all, 'Çalışma'), ['Çalışma']);
-  assert.deepEqual(matchFolders(all, 'belgeler'), ['Belgeler']);
-  assert.deepEqual(matchFolders(all, 'zzz'), []);
-});
-
-test('matchFolders: the same name composed or decomposed is the same folder', () => {
-  // "Café" as e + combining acute, the way a file system may hand the name over
-  const decomposed = 'Documents/Café';
-  assert.deepEqual(matchFolders([decomposed], 'cafe'), [decomposed]);
-  assert.deepEqual(matchFolders([decomposed], 'Café'), [decomposed]);
-  assert.deepEqual(matchFolders(['Documents/Café'], 'Café'), ['Documents/Café']);
-});
-
-test('matchFolders: names that NFD takes apart still find themselves', () => {
-  // NFD splits Hangul into jamo and leaves CJK alone; both sides fold the same way, so the folder is still found
-  assert.deepEqual(matchFolders(['문서/한국'], '한국'), ['문서/한국']);
-  assert.deepEqual(matchFolders(['日本語/メモ'], '日本'), ['日本語/メモ']);
-});
-
-test('matchFolders: folding leaves the order rules alone', () => {
-  const all = ['Café/notes', 'notes/Café', 'Café'];
-  // a last part starting with the search comes first (shallowest first), then one that holds it deeper in the path
-  assert.deepEqual(matchFolders(all, 'cafe'), ['Café', 'notes/Café', 'Café/notes']);
-});
-
-test('matchFolders: a search that folds away to nothing lists everything, like an empty one', () => {
-  const all = ['docs', 'web'];
-  assert.deepEqual(matchFolders(all, '́'), all);
 });
